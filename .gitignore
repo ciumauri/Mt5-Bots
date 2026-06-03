@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+
+# Cache de barras do strategytester5 (regenerável)
+XMGlobal-MT5 9/
+
+# Saídas de backtest / execução
+Logs/
+Reports/
+TradingHistory/

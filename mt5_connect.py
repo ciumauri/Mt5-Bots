@@ -1,0 +1,87 @@
+import os
+import subprocess
+import time
+
+import MetaTrader5 as mt5
+
+MT5_LOGIN = int(os.getenv("MT5_LOGIN", "334913960"))
+MT5_PASSWORD = os.getenv("MT5_PASSWORD", "")
+MT5_SERVER = os.getenv("MT5_SERVER", "XMGlobal-MT5 9")
+MT5_PATH = r"C:\Program Files\XM Global MT5\terminal64.exe"
+MT5_DIR = r"C:\Program Files\XM Global MT5"
+MT5_IPC_WAIT_S = int(os.getenv("MT5_IPC_WAIT_S", "120"))
+MT5_BROKER_WAIT_S = int(os.getenv("MT5_BROKER_WAIT_S", "90"))
+
+_MARGIN_MODE = {0: "Netting", 1: "Exchange", 2: "Hedge"}
+
+
+def _try_ipc() -> bool:
+    if mt5.initialize(timeout=5000):
+        return True
+    mt5.shutdown()
+    return False
+
+
+def _launch_terminal() -> None:
+    print("Abrindo MetaTrader 5...")
+    subprocess.Popen(
+        [MT5_PATH],
+        cwd=MT5_DIR,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _wait_ipc() -> None:
+    deadline = time.time() + MT5_IPC_WAIT_S
+    while time.time() < deadline:
+        if _try_ipc():
+            print("Terminal respondeu (IPC ok).")
+            return
+        print("Aguardando terminal...")
+        time.sleep(5)
+    raise RuntimeError(
+        f"MT5 não respondeu em {MT5_IPC_WAIT_S}s (IPC timeout).\n"
+        "Feche todas as janelas do MT5 e tente de novo."
+    )
+
+
+def _broker_ready() -> bool:
+    terminal = mt5.terminal_info()
+    account = mt5.account_info()
+    return (
+        terminal is not None
+        and terminal.connected
+        and account is not None
+        and account.login == MT5_LOGIN
+    )
+
+
+def connect_mt5() -> None:
+    """Abre o XM Global MT5 (.wine) e conecta na conta configurada."""
+    if not MT5_PASSWORD:
+        raise RuntimeError(
+            "Defina MT5_PASSWORD no ambiente antes de conectar.\n"
+            "Ex.: export MT5_PASSWORD='sua_senha'"
+        )
+    if not _try_ipc():
+        _launch_terminal()
+        _wait_ipc()
+
+    deadline = time.time() + MT5_BROKER_WAIT_S
+    while time.time() < deadline:
+        if _broker_ready():
+            break
+        if not mt5.login(MT5_LOGIN, MT5_PASSWORD, MT5_SERVER, timeout=60000):
+            print(f"Aguardando broker... {mt5.last_error()}")
+        time.sleep(3)
+    else:
+        mt5.shutdown()
+        raise RuntimeError(
+            f"Broker não conectou em {MT5_BROKER_WAIT_S}s.\n"
+            f"Conta={MT5_LOGIN} Servidor={MT5_SERVER}"
+        )
+
+    account = mt5.account_info()
+    mode = _MARGIN_MODE.get(account.margin_mode, account.margin_mode)
+    print(f"Conectado: {account.login} @ {account.server} [{mode}]")
