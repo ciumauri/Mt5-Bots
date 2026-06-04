@@ -1,8 +1,31 @@
 import os
 import subprocess
 import time
+from pathlib import Path
 
 import MetaTrader5 as mt5
+
+
+def _load_dotenv() -> None:
+    env_path = Path(__file__).resolve().parent / ".env"
+    if not env_path.is_file():
+        return
+
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip().strip("\r")
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not key or key in os.environ:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        os.environ[key] = value
+
+
+_load_dotenv()
 
 MT5_LOGIN = int(os.getenv("MT5_LOGIN", "334913960"))
 MT5_PASSWORD = os.getenv("MT5_PASSWORD", "")
@@ -61,8 +84,8 @@ def connect_mt5() -> None:
     """Abre o XM Global MT5 (.wine) e conecta na conta configurada."""
     if not MT5_PASSWORD:
         raise RuntimeError(
-            "Defina MT5_PASSWORD no ambiente antes de conectar.\n"
-            "Ex.: export MT5_PASSWORD='sua_senha'"
+            "Defina MT5_PASSWORD no arquivo .env (copie de .env.example).\n"
+            "Ex.: MT5_PASSWORD=sua_senha"
         )
     if not _try_ipc():
         _launch_terminal()

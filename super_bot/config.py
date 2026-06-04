@@ -27,6 +27,8 @@ USE_RSI_FILTER = True
 RSI_PERIOD = 14
 RSI_LONG_MAX = 45  # long: RSI abaixo deste valor (pullback oversold)
 RSI_SHORT_MIN = 55  # short: RSI acima deste valor (pullback overbought)
+ALLOW_LONG = True
+ALLOW_SHORT = True
 
 # --- Risco ---
 MAX_POSITIONS_PER_SYMBOL = 1
