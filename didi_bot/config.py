@@ -33,15 +33,17 @@ ENABLE_TRAILING = True
 TRAILING_ATR_MULT = 1.0
 TRAILING_AFTER_BE = True  # trailing só após breakeven
 
-# --- Risco ---
+# --- Gerenciamento de risco (money management) ---
+USE_DYNAMIC_LOT = True
+RISK_PERCENT = 1.0  # 1% do saldo por trade (live: balance MT5; backtest: fallback)
+RISK_BASE_BALANCE = 1000.0  # fallback se account_info indisponível
+MIN_LOT = 0.01
+MAX_LOT = 2.00
 MAX_POSITIONS_PER_SYMBOL = 1
 MAX_TOTAL_POSITIONS = 1
-RISK_PERCENT = 0.0
-RISK_BASE_BALANCE = 1000.0
-FIXED_VOLUME = 0.01
-MAX_LOT_SIZE = 0.10
 
 # --- Backtest ---
+BOT_VERSION = "v1.4 Strict H1"
 BACKTEST = {
     "bot_name": "Didi Agulhada v1.4 Strict EURUSD",
     "symbols": SYMBOLS,

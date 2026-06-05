@@ -26,27 +26,49 @@ def count_bot_positions(terminal, magic: int) -> int:
     return sum(1 for p in positions if p.magic == magic)
 
 
+def _risk_base_balance(terminal) -> float:
+    from didi_bot import config
+
+    account = terminal.account_info() if hasattr(terminal, "account_info") else None
+    if account is not None and account.balance > 0:
+        return float(account.balance)
+    return config.RISK_BASE_BALANCE
+
+
 def calc_volume(terminal, symbol: str, sl_distance: float) -> float:
     from didi_bot import config
 
     info = terminal.symbol_info(symbol)
     if info is None:
-        return config.FIXED_VOLUME
+        return config.MIN_LOT
 
-    vol_min = info.volume_min
-    vol_max = min(info.volume_max, config.MAX_LOT_SIZE)
+    vol_min = max(info.volume_min, config.MIN_LOT)
+    vol_max = min(info.volume_max, config.MAX_LOT)
     vol_step = info.volume_step
 
-    if config.RISK_PERCENT <= 0 or sl_distance <= 0:
-        volume = config.FIXED_VOLUME
+    if not config.USE_DYNAMIC_LOT or config.RISK_PERCENT <= 0 or sl_distance <= 0:
+        volume = config.MIN_LOT
     else:
-        risk_money = config.RISK_BASE_BALANCE * (config.RISK_PERCENT / 100)
+        risk_money = _risk_base_balance(terminal) * (config.RISK_PERCENT / 100)
         money_per_lot = _money_per_lot_at_sl(terminal, symbol, info, sl_distance)
         volume = risk_money / money_per_lot if money_per_lot > 0 else vol_min
 
     volume = max(vol_min, min(vol_max, volume))
     steps = round(volume / vol_step)
     return round(steps * vol_step, 8)
+
+
+def risk_money_for_trade(terminal, symbol: str, sl_distance: float) -> float:
+    """Valor em USD arriscado no SL (útil para log live)."""
+    from didi_bot import config
+
+    if not config.USE_DYNAMIC_LOT or config.RISK_PERCENT <= 0:
+        info = terminal.symbol_info(symbol)
+        if info is None:
+            return 0.0
+        money_per_lot = _money_per_lot_at_sl(terminal, symbol, info, sl_distance)
+        return money_per_lot * config.MIN_LOT
+    return _risk_base_balance(terminal) * (config.RISK_PERCENT / 100)
 
 
 def _money_per_lot_at_sl(terminal, symbol: str, info, sl_distance: float) -> float:

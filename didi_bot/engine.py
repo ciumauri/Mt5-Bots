@@ -2,7 +2,7 @@ from strategytester5.trade_classes.Trade import CTrade
 
 from didi_bot import config
 from didi_bot.exit_manager import ExitManager
-from didi_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists
+from didi_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists, risk_money_for_trade
 from didi_bot.strategy import DidiAgulhadaStrategy, Signal
 
 
@@ -74,9 +74,11 @@ class DidiBotEngine:
             )
 
         if ok:
+            risk = risk_money_for_trade(self.terminal, signal.symbol, sl_dist)
             print(
                 f"[TRADE] {signal.direction.upper()} {signal.symbol} "
-                f"vol={volume} sl={signal.sl:.5f} tp={signal.tp:.5f}"
+                f"vol={volume} sl={signal.sl:.5f} tp={signal.tp:.5f} "
+                f"risco~${risk:.2f}"
             )
         else:
             print(f"[ERRO] {signal.symbol}: {self.terminal.last_error()}")

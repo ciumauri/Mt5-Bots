@@ -41,4 +41,5 @@ export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
 export WINEDEBUG=-all
 
 SCRIPT="${1:-super_bot/live.py}"
-wine64 "C:\\Python310\\python.exe" "$(winepath -w "$(pwd)/${SCRIPT}")"
+shift 2>/dev/null || true
+wine64 "C:\\Python310\\python.exe" "$(winepath -w "$(pwd)/${SCRIPT}")" "$@"
