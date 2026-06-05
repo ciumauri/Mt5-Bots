@@ -16,8 +16,9 @@ class _PositionState:
 
 
 class ExitManager:
-    def __init__(self, terminal):
+    def __init__(self, terminal, magic_number: int | None = None):
         self.terminal = terminal
+        self.magic = magic_number if magic_number is not None else config.MAGIC_NUMBER
         self._state: dict[int, _PositionState] = {}
 
     def manage(self, trades: dict) -> None:
@@ -25,11 +26,11 @@ class ExitManager:
         if positions is None:
             return
 
-        active = {p.ticket for p in positions if p.magic == config.MAGIC_NUMBER}
+        active = {p.ticket for p in positions if p.magic == self.magic}
         self._state = {t: s for t, s in self._state.items() if t in active}
 
         for pos in positions:
-            if pos.magic != config.MAGIC_NUMBER:
+            if pos.magic != self.magic:
                 continue
             self._ensure_state(pos)
             trade = trades.get(pos.symbol)
