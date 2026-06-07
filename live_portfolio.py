@@ -1,4 +1,4 @@
-"""Portfólio unificado — 3 snipers locked (demo, quando autorizado).
+"""Portfólio unificado — 4 snipers locked (demo, quando autorizado).
 
   ./run.sh live_portfolio.py --check     # valida MT5 + perfis, nao opera
   ./run.sh live_portfolio.py           # loop live (demo + Algotrading ON)
@@ -7,6 +7,7 @@ Bots:
   Didi v1.4 H1  EURUSD  magic 90002  1%
   Didi v1.4 H1  AUDUSD  magic 90003  1%
   Breakout H1     GOLD    magic 90004  1%
+  ORB M15         US30    magic 90005  1%
 """
 
 import argparse
@@ -30,6 +31,9 @@ from didi_bot.pair_config import PairConfig, from_profile
 from didi_bot.profiles import apply as apply_didi
 from didi_bot.profiles import load as load_didi
 from mt5_connect import connect_mt5
+from orb_bot.engine import ORBEngine
+from orb_bot.profiles import apply as apply_orb
+from orb_bot.profiles import load as load_orb
 from portfolio import sniper_locked as portfolio
 
 _TRADE_MODE = {0: "Demo", 1: "Contest", 2: "Real"}
@@ -43,7 +47,7 @@ class SniperSlot:
 
 
 def _parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Portfólio 3 snipers (locked)")
+    p = argparse.ArgumentParser(description="Portfólio 4 snipers (locked)")
     p.add_argument(
         "--check",
         action="store_true",
@@ -55,6 +59,7 @@ def _parse_args() -> argparse.Namespace:
 def _load_portfolio() -> list[SniperSlot]:
     apply_didi(load_didi("v14_strict_core"))
     apply_breakout(load_breakout("gold_locked"))
+    apply_orb(load_orb("us30_locked"))
 
     slots: list[SniperSlot] = []
     for kind, profile_name, risk in portfolio.SNIPERS:
@@ -66,6 +71,11 @@ def _load_portfolio() -> list[SniperSlot]:
             profile = load_breakout(profile_name)
             pair = from_profile(profile, risk_percent=risk)
             engine = BreakoutEngine(mt5, pair=pair)
+        elif kind == "orb":
+            profile = load_orb(profile_name)
+            apply_orb(profile)
+            pair = from_profile(profile, risk_percent=risk)
+            engine = ORBEngine(mt5, pair=pair)
         else:
             raise ValueError(f"kind desconhecido: {kind}")
         slots.append(SniperSlot(kind=kind, pair=pair, engine=engine))
@@ -97,9 +107,9 @@ def _preflight(slots: list[SniperSlot]) -> None:
             if not mt5.symbol_select(symbol, True):
                 raise RuntimeError(f"Nao foi possivel selecionar {symbol}: {mt5.last_error()}")
 
-    print("=== PORTFOLIO 3 SNIPERS [LOCKED] ===")
+    print("=== PORTFOLIO 4 SNIPERS [LOCKED] ===")
     print(f"Conta: {account.login} @ {account.server} [{mode}] | saldo={account.balance:.2f}")
-    print(f"Poll={portfolio.POLL_SECONDS}s | TF=H1\n")
+    print(f"Poll={portfolio.POLL_SECONDS}s\n")
 
     total_risk = 0.0
     for slot in slots:
@@ -111,8 +121,8 @@ def _preflight(slots: list[SniperSlot]) -> None:
         )
 
     print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
-    print("Didi: BE + trailing ATR | Breakout GOLD: W=18 S=3 RR=3.0 vol filter")
-    print("Silencio por semanas e normal. Ctrl+C para parar.\n")
+    print("Didi: BE+trailing | Breakout GOLD: W18 S3 | ORB US30: NY open R15 MARKET_CLOSE")
+    print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.\n")
 
 
 def main() -> None:

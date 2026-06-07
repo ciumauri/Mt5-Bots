@@ -1,8 +1,8 @@
-# Mt5 Bots — Portfólio Quantitativo (3 Snipers)
+# Mt5 Bots — Portfólio Quantitativo (4 Snipers)
 
 Laboratório de trading algorítmico para **MetaTrader 5** (XM Global) via **Linux + Wine + Python 3.10**.
 
-Portfólio unificado com **3 estratégias locked**, risco **1% por sniper** (~**3% agregado** se todos stoparem no mesmo dia). Infra validada em backtest; **live em standby** até autorização explícita.
+Portfólio unificado com **4 estratégias locked**, risco **1% por sniper** (~**4% agregado** se todos stoparem no mesmo dia). Infra validada em backtest; **live em standby** até autorização explícita.
 
 ---
 
@@ -13,6 +13,7 @@ Portfólio unificado com **3 estratégias locked**, risco **1% por sniper** (~**
 | SO | Linux + Wine |
 | Broker | XM Global |
 | Símbolo ouro | `GOLD` (não `XAUUSD`) |
+| Símbolo Dow XM | `US30Cash` (não `US30` / `NAS100`) |
 | Execução Python | `./run.sh script.py` → `C:\Python310\python.exe` |
 | Credenciais | `.env` (gitignored) |
 
@@ -25,26 +26,27 @@ Variáveis em `.env.example`. O `run.sh` carrega `.env` automaticamente.
 
 ---
 
-## Portfólio — 3 Snipers Locked
+## Portfólio — 4 Snipers Locked
 
 | Bot | Par | Magic | Risco | Perfil |
 |-----|-----|-------|-------|--------|
 | Didi Agulhada v1.4 Strict H1 | EURUSD | 90002 | 1% | `didi_bot/profiles/eurusd_v14_strict.py` |
 | Didi Agulhada v1.4 Strict H1 | AUDUSD | 90003 | 1% | `didi_bot/profiles/audusd_v14_strict.py` |
 | Breakout H1 | GOLD | 90004 | 1% | `breakout_bot/profiles/gold_locked.py` |
+| ORB M15 (NY Open) | US30Cash | 90005 | 1% | `orb_bot/profiles/us30_locked.py` |
 
 **Arquitetura live:** um processo, uma conexão MT5, engines isolados por Magic Number.
 
 ```
 live_portfolio.py          ← entry point unificado
-portfolio/sniper_locked.py ← config dos 3 snipers (NAO ALTERAR)
+portfolio/sniper_locked.py ← config dos 4 snipers (NAO ALTERAR)
 didi_bot/live_portfolio.py ← redireciona para live_portfolio.py
 ```
 
 ### Gestão de risco
 
 - Lote dinâmico: 1% do saldo por trade (base $10k nos backtests).
-- Teto agregado ~3%: evita ruína por correlação em choques globais.
+- Teto agregado ~4%: evita ruína por correlação em choques globais.
 - Perfis **locked** não devem ser alterados após validação.
 
 ---
@@ -79,6 +81,16 @@ Período usado para selar os perfis (walk-forward IS/OOS).
 | IS 2025 | +$2.830 | 19 | 57,9% | 2,97% |
 | OOS 2026 | +$1.358 | 5 | 80,0% | 2,19% |
 
+### ORB US30Cash (90005) — R15 MARKET_CLOSE RR2.0 vol filter
+
+Sessão NY na XM: caixote 16:30, entrada até 20:00, EOD 23:00. **STOP_ORDER rejeitado** (OOS negativo no grid).
+
+| Período | Lucro | Trades | WR | DD máx. |
+|---------|-------|--------|-----|---------|
+| IS 2025 | +$959 | 233 | 43,8% | 8,60% |
+| OOS 2026 | +$897 | 90 | 44,4% | 9,28% |
+| 4Y contínuo | +$1.896 | 914 | 43,0% | 13,61% |
+
 ---
 
 ## Stress test — 4 anos (01.06.2022 → 01.06.2026)
@@ -90,7 +102,8 @@ Backtest contínuo, depósito $10k por bot, risco 1%, Open price only.
 | Didi EURUSD | +$1.632 | 53 | 50,9% | 5,16% |
 | Didi AUDUSD | +$760 | 46 | 50,0% | 4,00% |
 | Breakout GOLD | +$766 | 82 | 29,3% | 9,68% |
-| **Total (contas isoladas)** | **+$3.159** | 181 | — | — |
+| ORB US30Cash | +$1.896 | 914 | 43,0% | 13,61% |
+| **Total (contas isoladas)** | **+$5.055** | — | — | — |
 
 Relatórios HTML gerados em `Reports/` (gitignored).
 
@@ -102,19 +115,19 @@ Cada ano reinicia com $10k (não é composto). Útil para ver **regimes**, não 
 
 ### Lucro líquido ($)
 
-| Ano | EURUSD | AUDUSD | GOLD | Total |
-|-----|--------|--------|------|-------|
-| 2022 (jun–dez) | −529 | −303 | −936 | −1.768 |
-| 2023 | +588 | +11 | −548 | +51 |
-| 2024 | +890 | −130 | +665 | +1.425 |
-| 2025 | +520 | +388 | +2.830 | +3.738 |
-| 2026 (jan–jun) | +129 | +496 | +1.358 | +1.984 |
+| Ano | EURUSD | AUDUSD | GOLD | US30 | Total |
+|-----|--------|--------|------|------|-------|
+| 2022 (jun–dez) | −529 | −303 | −936 | −246 | −2.014 |
+| 2023 | +588 | +11 | −548 | −646 | −595 |
+| 2024 | +890 | −130 | +665 | +403 | +1.828 |
+| 2025 | +520 | +388 | +2.830 | +959 | +4.697 |
+| 2026 (jan–jun) | +129 | +496 | +1.358 | +897 | +2.880 |
 
 ### Leitura dos regimes
 
 - **2022–2023 (inverno):** rompimentos falhavam; GOLD WR 14–23%. Portfólio sangra, Didi EURUSD amortece em 2023.
 - **2024 (virada):** EURUSD carrega (+$890); GOLD volta ao verde.
-- **2025–2026 (regime atual):** edge validado — GOLD explode, AUDUSD WR 80% em 2026, EURUSD consistente.
+- **2025–2026 (regime atual):** edge validado — GOLD explode, ORB US30 forte, AUDUSD WR 80% em 2026.
 
 ### Lição: contínuo vs. isolado
 
@@ -158,6 +171,14 @@ A soma dos anos isolados no GOLD (~+$3.369) **≠** backtest contínuo (+$766). 
 ./run.sh breakout_bot/backtest_symbol.py GOLD --locked
 ./run.sh breakout_bot/backtest_oos.py gold-is2025
 ./run.sh breakout_bot/backtest_oos.py gold-oos2026
+
+# ORB US30Cash
+./run.sh orb_bot/backtest_symbol.py --locked
+./run.sh orb_bot/backtest_oos.py is2025
+./run.sh orb_bot/backtest_oos.py oos2026
+./run.sh orb_bot/backtest_stress.py
+./run.sh orb_bot/backtest_stress.py --yearly --quiet
+./run.sh orb_bot/grid_search.py
 ```
 
 ### Exploração (não produção)
@@ -171,7 +192,7 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 ```
 ├── live_portfolio.py          # Portfólio unificado (live)
 ├── portfolio/
-│   ├── sniper_locked.py       # Config 3 snipers
+│   ├── sniper_locked.py       # Config 4 snipers
 │   └── backtest_locked.py     # Backtest 4Y + yearly
 ├── didi_bot/                  # Didi Agulhada v1.4 Strict
 │   ├── profiles/              # Perfis locked + explore
@@ -179,6 +200,10 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 │   └── backtest_*.py
 ├── breakout_bot/              # Breakout H1 GOLD
 │   ├── profiles/gold_locked.py
+│   └── backtest_*.py
+├── orb_bot/                   # ORB M15 US30Cash (NY open)
+│   ├── profiles/us30_locked.py
+│   ├── profiles/us30_baseline.py  # exploracao / grid
 │   └── backtest_*.py
 ├── super_bot/                 # Legado / sem edge (não produção)
 ├── mt5_connect.py             # Conexão MT5 + .env
@@ -207,4 +232,4 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 - Python 3.10 (Wine): `MetaTrader5`, `strategytester5`
 - Credenciais em `.env`
 
-Scripts numerados (`5. main.py`, etc.) são material de curso; produção está em `didi_bot/`, `breakout_bot/` e `portfolio/`.
+Scripts numerados (`5. main.py`, etc.) são material de curso; produção está em `didi_bot/`, `breakout_bot/`, `orb_bot/` e `portfolio/`.

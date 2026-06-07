@@ -1,4 +1,4 @@
-"""Backtest dos 3 snipers locked — periodo configuravel (default: ultimos 4 anos).
+"""Backtest dos 4 snipers locked — periodo configuravel (default: ultimos 4 anos).
 
   ./run.sh portfolio/backtest_locked.py
   ./run.sh portfolio/backtest_locked.py --yearly
@@ -28,6 +28,10 @@ from didi_bot.profiles import apply as apply_didi
 from didi_bot.profiles import load as load_didi
 from didi_bot.profiles import v14_strict_core as didi_core
 from mt5_connect import connect_mt5
+from orb_bot.engine import ORBEngine
+from orb_bot.profiles import apply as apply_orb
+from orb_bot.profiles import load as load_orb
+from orb_bot.profiles import core as orb_core
 
 DEFAULT_START = "01.06.2022"
 DEFAULT_END = "01.06.2026 00:00"
@@ -38,6 +42,9 @@ _DIDI_LOCKED = (
 )
 _BREAKOUT_LOCKED = (
     ("GOLD", "gold_locked", "Breakout H1 GOLD [LOCKED 4Y]"),
+)
+_ORB_LOCKED = (
+    ("US30Cash", "us30_locked", "ORB M15 US30Cash [LOCKED 4Y]"),
 )
 
 YEAR_PERIODS = (
@@ -62,12 +69,12 @@ class RunResult:
 
 
 def _parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Backtest 3 snipers locked")
+    p = argparse.ArgumentParser(description="Backtest 4 snipers locked")
     p.add_argument("--from", dest="start_date", default=DEFAULT_START, help="Data inicio DD.MM.YYYY")
     p.add_argument("--to", dest="end_date", default=DEFAULT_END, help="Data fim DD.MM.YYYY")
     p.add_argument(
         "--only",
-        choices=("all", "didi", "breakout", "eurusd", "audusd", "gold"),
+        choices=("all", "didi", "breakout", "orb", "eurusd", "audusd", "gold", "us30"),
         default="all",
         help="Rodar subset dos snipers",
     )
@@ -107,6 +114,19 @@ def _breakout_tester_cfg(bot_name: str, symbol: str, start: str, end: str) -> di
         "modelling": breakout_core.BACKTEST_RANGE["modelling"],
         "leverage": breakout_core.BACKTEST_RANGE["leverage"],
         "deposit": breakout_core.BACKTEST_RANGE["deposit"],
+    }
+
+
+def _orb_tester_cfg(bot_name: str, symbol: str, start: str, end: str) -> dict:
+    return {
+        "bot_name": bot_name,
+        "symbols": [symbol],
+        "timeframe": "M15",
+        "start_date": start,
+        "end_date": end,
+        "modelling": orb_core.BACKTEST_RANGE["modelling"],
+        "leverage": orb_core.BACKTEST_RANGE["leverage"],
+        "deposit": orb_core.BACKTEST_RANGE["deposit"],
     }
 
 
@@ -190,10 +210,43 @@ def _run_breakout(
     return row
 
 
+def _run_orb(
+    symbol: str,
+    profile: str,
+    bot_name: str,
+    start: str,
+    end: str,
+    *,
+    quiet: bool = False,
+    year: str = "",
+) -> RunResult:
+    from strategytester5.tester import StrategyTester
+
+    apply_orb(load_orb(profile))
+    tester_config = _orb_tester_cfg(bot_name, symbol, start, end)
+
+    connect_mt5()
+    tester = StrategyTester(
+        tester_config=tester_config,
+        mt5_instance=mt5,
+        logging_level=_log_level(quiet),
+    )
+    engine = ORBEngine(tester.simulated_mt5, symbols=[symbol])
+    if not quiet:
+        print(f"\n=== ORB | {symbol} | {start} -> {end} ===\n")
+    tester.run(engine.tick)
+    row = _stats_row(bot_name, symbol, tester, year=year)
+    mt5.shutdown()
+    return row
+
+
 def _should_run(only: str, kind: str, symbol: str) -> bool:
     if only == "all":
         return True
     if only == kind:
+        return True
+    key = symbol.lower().replace("cash", "")
+    if only == "us30" and key.startswith("us30"):
         return True
     return only == symbol.lower()
 
@@ -215,6 +268,11 @@ def _run_all(args: argparse.Namespace, start: str, end: str, *, year: str = "") 
             results.append(
                 _run_breakout(symbol, profile, name, start, end, quiet=quiet, year=year)
             )
+
+    for symbol, profile, bot_name in _ORB_LOCKED:
+        if _should_run(args.only, "orb", symbol):
+            name = f"ORB {symbol} Y{year}" if year else bot_name
+            results.append(_run_orb(symbol, profile, name, start, end, quiet=quiet, year=year))
 
     return results
 
@@ -242,6 +300,9 @@ def _print_yearly_matrix(results: list[RunResult]) -> None:
         if any(r.symbol == symbol for r in results):
             symbols.append(symbol)
     for symbol, _, _ in _BREAKOUT_LOCKED:
+        if any(r.symbol == symbol for r in results):
+            symbols.append(symbol)
+    for symbol, _, _ in _ORB_LOCKED:
         if any(r.symbol == symbol for r in results):
             symbols.append(symbol)
 
@@ -304,7 +365,7 @@ def main() -> None:
     args = _parse_args()
 
     if args.yearly:
-        print("=== BACKTEST ANUAL — 3 SNIPERS [LOCKED] ===")
+        print("=== BACKTEST ANUAL — 4 SNIPERS [LOCKED] ===")
         print("Risco 1% | deposito $10k por bot | Open price only\n")
         all_results: list[RunResult] = []
         for i, (year, start, end) in enumerate(YEAR_PERIODS, 1):
@@ -314,7 +375,7 @@ def main() -> None:
         return
 
     start, end = args.start_date, args.end_date
-    print("=== BACKTEST 3 SNIPERS [LOCKED] ===")
+    print("=== BACKTEST 4 SNIPERS [LOCKED] ===")
     print(f"Periodo: {start} -> {end} | risco 1% | deposito $10k\n")
 
     results = _run_all(args, start, end)
