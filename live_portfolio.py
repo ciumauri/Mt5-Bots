@@ -1,0 +1,142 @@
+"""Portfólio unificado — 3 snipers locked (demo, quando autorizado).
+
+  ./run.sh live_portfolio.py --check     # valida MT5 + perfis, nao opera
+  ./run.sh live_portfolio.py           # loop live (demo + Algotrading ON)
+
+Bots:
+  Didi v1.4 H1  EURUSD  magic 90002  1%
+  Didi v1.4 H1  AUDUSD  magic 90003  1%
+  Breakout H1     GOLD    magic 90004  1%
+"""
+
+import argparse
+import sys
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import MetaTrader5 as mt5
+
+from breakout_bot.engine import BreakoutEngine
+from breakout_bot.profiles import apply as apply_breakout
+from breakout_bot.profiles import load as load_breakout
+from didi_bot.engine import DidiBotEngine
+from didi_bot.pair_config import PairConfig, from_profile
+from didi_bot.profiles import apply as apply_didi
+from didi_bot.profiles import load as load_didi
+from mt5_connect import connect_mt5
+from portfolio import sniper_locked as portfolio
+
+_TRADE_MODE = {0: "Demo", 1: "Contest", 2: "Real"}
+
+
+@dataclass
+class SniperSlot:
+    kind: str
+    pair: PairConfig
+    engine: object
+
+
+def _parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Portfólio 3 snipers (locked)")
+    p.add_argument(
+        "--check",
+        action="store_true",
+        help="Só conecta, valida simbolos e perfis; nao entra no loop",
+    )
+    return p.parse_args()
+
+
+def _load_portfolio() -> list[SniperSlot]:
+    apply_didi(load_didi("v14_strict_core"))
+    apply_breakout(load_breakout("gold_locked"))
+
+    slots: list[SniperSlot] = []
+    for kind, profile_name, risk in portfolio.SNIPERS:
+        if kind == "didi":
+            profile = load_didi(profile_name)
+            pair = from_profile(profile, risk_percent=risk)
+            engine = DidiBotEngine(mt5, pair=pair)
+        elif kind == "breakout":
+            profile = load_breakout(profile_name)
+            pair = from_profile(profile, risk_percent=risk)
+            engine = BreakoutEngine(mt5, pair=pair)
+        else:
+            raise ValueError(f"kind desconhecido: {kind}")
+        slots.append(SniperSlot(kind=kind, pair=pair, engine=engine))
+    return slots
+
+
+def _preflight(slots: list[SniperSlot]) -> None:
+    account = mt5.account_info()
+    if account is None:
+        raise RuntimeError(f"account_info() falhou: {mt5.last_error()}")
+
+    terminal = mt5.terminal_info()
+    if terminal is None:
+        raise RuntimeError(f"terminal_info() falhou: {mt5.last_error()}")
+
+    if not terminal.trade_allowed:
+        raise RuntimeError(
+            "AutoTrading desligado no MT5. Ative Algo Trading (botao verde na toolbar)."
+        )
+
+    mode = _TRADE_MODE.get(account.trade_mode, str(account.trade_mode))
+    if account.trade_mode == 2:
+        print("[AVISO] Conta REAL - forward test recomendado em DEMO primeiro.")
+
+    symbols = {s.pair.symbol for s in slots}
+    for symbol in sorted(symbols):
+        info = mt5.symbol_info(symbol)
+        if info is None or not info.visible:
+            if not mt5.symbol_select(symbol, True):
+                raise RuntimeError(f"Nao foi possivel selecionar {symbol}: {mt5.last_error()}")
+
+    print("=== PORTFOLIO 3 SNIPERS [LOCKED] ===")
+    print(f"Conta: {account.login} @ {account.server} [{mode}] | saldo={account.balance:.2f}")
+    print(f"Poll={portfolio.POLL_SECONDS}s | TF=H1\n")
+
+    total_risk = 0.0
+    for slot in slots:
+        alvo = account.balance * (slot.pair.risk_percent / 100)
+        total_risk += slot.pair.risk_percent
+        print(
+            f"  [{slot.kind}] {slot.pair.symbol} | magic={slot.pair.magic_number} | "
+            f"risco={slot.pair.risk_percent}% (~${alvo:.2f}/trade) | {slot.pair.label}"
+        )
+
+    print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
+    print("Didi: BE + trailing ATR | Breakout GOLD: W=18 S=3 RR=3.0 vol filter")
+    print("Silencio por semanas e normal. Ctrl+C para parar.\n")
+
+
+def main() -> None:
+    args = _parse_args()
+    slots = _load_portfolio()
+
+    connect_mt5()
+    _preflight(slots)
+
+    if args.check:
+        print("[CHECK] Portfólio validado. Nenhuma ordem enviada.")
+        mt5.shutdown()
+        return
+
+    try:
+        while True:
+            for slot in slots:
+                slot.engine.tick()
+            time.sleep(portfolio.POLL_SECONDS)
+    except KeyboardInterrupt:
+        print(f"\n[{datetime.now(timezone.utc).strftime('%H:%M:%S')} UTC] Encerrando...")
+    finally:
+        mt5.shutdown()
+
+
+if __name__ == "__main__":
+    main()

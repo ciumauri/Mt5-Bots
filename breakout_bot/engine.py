@@ -1,0 +1,83 @@
+from strategytester5.trade_classes.Trade import CTrade
+
+from breakout_bot import config
+from breakout_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists
+from breakout_bot.strategy import BreakoutStrategy, Signal
+
+
+class BreakoutEngine:
+    def __init__(self, terminal, symbols=None, pair=None):
+        self.terminal = terminal
+        self.pair = pair
+        self.magic = pair.magic_number if pair else config.MAGIC_NUMBER
+        self.risk_percent = pair.risk_percent if pair else config.RISK_PERCENT
+        self.symbols = symbols or ([pair.symbol] if pair else [])
+        self.strategy = BreakoutStrategy(terminal)
+        self.trades: dict[str, CTrade] = {}
+
+    def _trade(self, symbol: str) -> CTrade:
+        if symbol not in self.trades:
+            slippage = self.pair.slippage if self.pair else config.SLIPPAGE
+            self.trades[symbol] = CTrade(
+                magic_number=self.magic,
+                deviation_points=slippage,
+                filling_type_symbol=symbol,
+                terminal=self.terminal,
+            )
+        return self.trades[symbol]
+
+    def tick(self) -> None:
+        max_pos = self.pair.max_positions if self.pair else config.MAX_TOTAL_POSITIONS
+        if count_bot_positions(self.terminal, self.magic) >= max_pos:
+            return
+
+        for symbol in self.symbols:
+            if not ensure_symbol(self.terminal, symbol):
+                continue
+
+            signal = self.strategy.analyze(symbol)
+            if signal is None:
+                continue
+
+            self._execute(signal)
+
+    def _execute(self, signal: Signal) -> None:
+        pos_type = (
+            self.terminal.POSITION_TYPE_BUY
+            if signal.direction == "buy"
+            else self.terminal.POSITION_TYPE_SELL
+        )
+
+        if pos_exists(self.terminal, signal.symbol, self.magic, pos_type):
+            return
+
+        sl_dist = abs(signal.entry - signal.sl)
+        volume = calc_volume(self.terminal, signal.symbol, sl_dist, self.risk_percent)
+        trade = self._trade(signal.symbol)
+
+        if signal.direction == "buy":
+            ok = trade.buy(
+                volume=volume,
+                symbol=signal.symbol,
+                price=signal.entry,
+                sl=signal.sl,
+                tp=signal.tp,
+                comment=signal.comment,
+            )
+        else:
+            ok = trade.sell(
+                volume=volume,
+                symbol=signal.symbol,
+                price=signal.entry,
+                sl=signal.sl,
+                tp=signal.tp,
+                comment=signal.comment,
+            )
+
+        if ok:
+            print(
+                f"[TRADE] magic={self.magic} {signal.direction.upper()} {signal.symbol} "
+                f"vol={volume} sl={signal.sl:.5f} tp={signal.tp:.5f}"
+            )
+        else:
+            print(f"[ERRO] magic={self.magic} {signal.symbol}: {self.terminal.last_error()}")

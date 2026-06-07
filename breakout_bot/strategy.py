@@ -1,0 +1,81 @@
+from dataclasses import dataclass
+
+import numpy as np
+
+from breakout_bot import config
+from breakout_bot.helpers import get_rates
+
+
+@dataclass
+class Signal:
+    symbol: str
+    direction: str
+    entry: float
+    sl: float
+    tp: float
+    comment: str
+
+
+class BreakoutStrategy:
+    def __init__(self, terminal):
+        self.terminal = terminal
+        self._last_bar: dict[str, int] = {}
+
+    def analyze(self, symbol: str) -> Signal | None:
+        tick = self.terminal.symbol_info_tick(symbol)
+        if tick is None:
+            return None
+
+        df = get_rates(self.terminal, symbol, config.TIMEFRAME, config.WINDOW)
+        if df is None or len(df) < config.WINDOW:
+            return None
+
+        bar_time = int(df["time"].iloc[-1])
+        if self._last_bar.get(symbol) == bar_time:
+            return None
+        self._last_bar[symbol] = bar_time
+
+        shift = max(config.SHIFT, 1)
+        window = df.iloc[:-shift]
+        if len(window) < 2:
+            return None
+
+        support = float(np.min(window["low"]))
+        resistance = float(np.max(window["high"]))
+        close = float(df["close"].iloc[-1])
+
+        if config.USE_VOLUME_FILTER:
+            vol_now = float(df["tick_volume"].iloc[-1])
+            vol_mean = float(window["tick_volume"].mean())
+            if vol_now <= vol_mean:
+                return None
+
+        if close > resistance:
+            entry = tick.ask
+            sl_dist = entry - support
+            if sl_dist <= 0:
+                return None
+            return Signal(
+                symbol=symbol,
+                direction="buy",
+                entry=entry,
+                sl=support,
+                tp=entry + sl_dist * config.RR_RATIO,
+                comment="Breakout long",
+            )
+
+        if close < support:
+            entry = tick.bid
+            sl_dist = resistance - entry
+            if sl_dist <= 0:
+                return None
+            return Signal(
+                symbol=symbol,
+                direction="sell",
+                entry=entry,
+                sl=resistance,
+                tp=entry - sl_dist * config.RR_RATIO,
+                comment="Breakout short",
+            )
+
+        return None
