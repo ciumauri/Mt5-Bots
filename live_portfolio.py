@@ -31,7 +31,7 @@ from didi_bot.engine import DidiBotEngine
 from didi_bot.pair_config import PairConfig, from_profile
 from didi_bot.profiles import apply as apply_didi
 from didi_bot.profiles import load as load_didi
-from mt5_connect import connect_mt5
+from mt5_connect import connect_mt5, server_now
 from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
 from orb_bot.profiles import load as load_orb
@@ -156,13 +156,6 @@ def _engine_slots(slots: list[SniperSlot]) -> list[EngineSlot]:
     ]
 
 
-def _server_now() -> datetime:
-    ts = mt5.current_time()
-    if ts is None or ts <= 0:
-        return datetime.now(timezone.utc).replace(tzinfo=None)
-    return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)
-
-
 def main() -> None:
     args = _parse_args()
     slots = _load_portfolio()
@@ -176,12 +169,13 @@ def main() -> None:
         return
 
     engine_slots = _engine_slots(slots)
+    portfolio_symbols = sorted({s.pair.symbol for s in slots})
     weekend_enabled = getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", True)
     guard = default_guard()
 
     try:
         while True:
-            now = _server_now()
+            now = server_now(mt5, portfolio_symbols)
             if not guard.monitor(engine_slots, now, enabled=weekend_enabled):
                 time.sleep(portfolio.POLL_SECONDS)
                 continue

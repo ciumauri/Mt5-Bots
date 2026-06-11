@@ -1,6 +1,7 @@
 import os
 import subprocess
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import MetaTrader5 as mt5
@@ -108,3 +109,21 @@ def connect_mt5() -> None:
     account = mt5.account_info()
     mode = _MARGIN_MODE.get(account.margin_mode, account.margin_mode)
     print(f"Conectado: {account.login} @ {account.server} [{mode}]")
+
+
+_DEFAULT_SERVER_TIME_SYMBOLS = ("EURUSD", "USDJPY", "GOLD", "US30Cash", "AUDUSD")
+
+
+def server_now(terminal, symbols: tuple[str, ...] | list[str] | None = None) -> datetime:
+    """Horario do servidor: current_time() no simulador, tick time no MT5 live."""
+    if hasattr(terminal, "current_time"):
+        ts = terminal.current_time()
+        if ts is not None and int(ts) > 0:
+            return datetime.fromtimestamp(int(ts), tz=timezone.utc).replace(tzinfo=None)
+
+    for symbol in symbols or _DEFAULT_SERVER_TIME_SYMBOLS:
+        tick = terminal.symbol_info_tick(symbol)
+        if tick is not None and int(tick.time) > 0:
+            return datetime.fromtimestamp(int(tick.time), tz=timezone.utc).replace(tzinfo=None)
+
+    return datetime.now(timezone.utc).replace(tzinfo=None)
