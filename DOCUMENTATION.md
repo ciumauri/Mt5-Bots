@@ -1,7 +1,8 @@
 # Especificação Técnica: SMC Sniper v1.0
 
 > **Escopo:** este documento cobre **apenas o SMC Sniper** (handoff do laboratório R1/R2/R2b).  
-> Para **todas as estratégias** do repositório (Didi, Breakout, ORB, SMC, Super Bot), consulte [`docs/BOTS.md`](docs/BOTS.md).
+> Para **todas as estratégias** do repositório, consulte [`docs/BOTS.md`](docs/BOTS.md).  
+> Handoffs dos outros bots: [`docs/DIDI.md`](docs/DIDI.md) · [`docs/BREAKOUT.md`](docs/BREAKOUT.md) · [`docs/ORB.md`](docs/ORB.md)
 
 Este documento descreve a arquitetura, a fundamentação matemática, as regras de negócio e a matriz de calibração por perfil da estratégia SMC Sniper v1.0.
 

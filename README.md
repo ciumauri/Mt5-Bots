@@ -4,8 +4,14 @@ Laboratório de trading algorítmico para **MetaTrader 5** (XM Global) via **Lin
 
 Portfólio live com **4 estratégias locked**, risco **1% por sniper** (~**4% agregado** se todos stoparem no mesmo dia). Módulo **SMC Sniper** em laboratório offline (3 perfis). Infra validada em backtest; **live em standby** até autorização explícita.
 
-**Documentação de todas as estratégias:** [`docs/BOTS.md`](docs/BOTS.md) (Didi, Breakout, ORB, SMC)  
-**Handoff técnico SMC Sniper v1.0:** [`DOCUMENTATION.md`](DOCUMENTATION.md)
+**Catálogo geral:** [`docs/BOTS.md`](docs/BOTS.md)
+
+| Handoff técnico | Estratégia |
+|-----------------|------------|
+| [`docs/DIDI.md`](docs/DIDI.md) | Didi Agulhada v1.4 Strict H1 |
+| [`docs/BREAKOUT.md`](docs/BREAKOUT.md) | Breakout H1 GOLD |
+| [`docs/ORB.md`](docs/ORB.md) | ORB M15 US30Cash |
+| [`DOCUMENTATION.md`](DOCUMENTATION.md) | SMC Sniper v1.0 |
 
 ---
 

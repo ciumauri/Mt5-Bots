@@ -6,8 +6,11 @@ Este arquivo documenta **todas as estratégias de produção e laboratório** do
 
 | Documento | Escopo |
 |-----------|--------|
-| **`docs/BOTS.md`** (este arquivo) | Catálogo completo — Didi, Breakout, ORB, SMC |
-| **`DOCUMENTATION.md`** | Handoff técnico aprofundado **somente SMC Sniper v1.0** |
+| **`docs/BOTS.md`** (este arquivo) | Catálogo completo — índice + resumo operacional |
+| **`docs/DIDI.md`** | Handoff técnico Didi Agulhada v1.4 Strict |
+| **`docs/BREAKOUT.md`** | Handoff técnico Breakout H1 GOLD |
+| **`docs/ORB.md`** | Handoff técnico ORB M15 US30Cash |
+| **`DOCUMENTATION.md`** | Handoff técnico SMC Sniper v1.0 |
 | **`README.md`** | Visão geral do portfólio + comandos rápidos |
 
 Todos os scripts de produção rodam via:
@@ -55,6 +58,8 @@ mt5_connect.py        →  conexão MT5 + .env
 ---
 
 ## 1. Didi Agulhada v1.4 Strict (`didi_bot/`)
+
+**Handoff completo:** [`DIDI.md`](DIDI.md)
 
 ### Fundamentação
 Estratégia de tendência H1 baseada no padrão **Agulhada do Didi**: cruzamento simultâneo das linhas rápida e lenta do sistema Didi após período de compressão das médias (as três SMAs “coladas”). O edge exige que o candle do cruzamento contenha as três médias no corpo — filtro de qualidade do “buraco da agulha”.
@@ -137,6 +142,8 @@ Pares explorados e **rejeitados:** GBPUSD, USDJPY, USDCAD, USDCHF.
 
 ## 2. Breakout H1 (`breakout_bot/`)
 
+**Handoff completo:** [`BREAKOUT.md`](BREAKOUT.md)
+
 ### Fundamentação
 Rompimento de range em H1: o preço fecha fora do suporte/resistência formado por uma janela deslocada de barras. Edge validado no GOLD em regime de expansão (2025–2026); sofre em mercados laterais prolongados (2022–2023).
 
@@ -194,6 +201,8 @@ Rompimento de range em H1: o preço fecha fora do suporte/resistência formado p
 ---
 
 ## 3. ORB M15 NY Open (`orb_bot/`)
+
+**Handoff completo:** [`ORB.md`](ORB.md)
 
 ### Fundamentação
 Opening Range Breakout na abertura de Nova York. O caixote inicial (primeiros 15 minutos da sessão NY na XM) define suporte/resistência intraday; entradas por fechamento de barra M15 fora do range. Alta frequência (~200+ trades/ano).
@@ -266,6 +275,8 @@ Opening Range Breakout na abertura de Nova York. O caixote inicial (primeiros 15
 ---
 
 ## 4. SMC Sniper v1.0 (`smc_bot/`)
+
+**Handoff completo:** [`../DOCUMENTATION.md`](../DOCUMENTATION.md)
 
 ### Estratégia (método OED)
 - **Timeframe:** M15 (execução) + D1 (contexto PDH/PDL)
@@ -452,7 +463,11 @@ Relatórios HTML em `Reports/` (gitignored).
 ├── orb_bot/
 ├── smc_bot/                   # SMC Sniper (laboratório)
 ├── docs/
-│   └── BOTS.md                # este arquivo
+│   ├── BOTS.md                # catálogo (este arquivo)
+│   ├── DIDI.md                # handoff Didi v1.4
+│   ├── BREAKOUT.md            # handoff Breakout GOLD
+│   └── ORB.md                 # handoff ORB US30Cash
+├── DOCUMENTATION.md           # handoff SMC Sniper v1.0
 ├── mt5_connect.py
 ├── run.sh
 └── Reports/                   # HTML (gitignored)
