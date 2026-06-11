@@ -1,10 +1,11 @@
-# Especificação Técnica: Frota de Trading Quantitativo — SMC Sniper v1.0
+# Especificação Técnica: SMC Sniper v1.0
+
+> **Escopo:** este documento cobre **apenas o SMC Sniper** (handoff do laboratório R1/R2/R2b).  
+> Para **todas as estratégias** do repositório (Didi, Breakout, ORB, SMC, Super Bot), consulte [`docs/BOTS.md`](docs/BOTS.md).
 
 Este documento descreve a arquitetura, a fundamentação matemática, as regras de negócio e a matriz de calibração por perfil da estratégia SMC Sniper v1.0.
 
 **Commit de referência:** `3cc1026` (branch `structural-trailing-m15`)
-
-Documentação geral da frota (todos os bots): [`docs/BOTS.md`](docs/BOTS.md)
 
 ---
 

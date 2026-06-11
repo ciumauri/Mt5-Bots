@@ -2,7 +2,13 @@
 
 Laboratório quantitativo para **MetaTrader 5** (XM Global) em **Linux + Wine + Python 3.10**.
 
-**Handoff técnico SMC Sniper v1.0:** [`../DOCUMENTATION.md`](../DOCUMENTATION.md)
+Este arquivo documenta **todas as estratégias de produção e laboratório** do repositório.
+
+| Documento | Escopo |
+|-----------|--------|
+| **`docs/BOTS.md`** (este arquivo) | Catálogo completo — Didi, Breakout, ORB, SMC |
+| **`DOCUMENTATION.md`** | Handoff técnico aprofundado **somente SMC Sniper v1.0** |
+| **`README.md`** | Visão geral do portfólio + comandos rápidos |
 
 Todos os scripts de produção rodam via:
 
@@ -50,17 +56,52 @@ mt5_connect.py        →  conexão MT5 + .env
 
 ## 1. Didi Agulhada v1.4 Strict (`didi_bot/`)
 
-### Estratégia
-- **Timeframe:** H1
-- **Lógica:** cruzamento de médias (SMA fast/mid/slow) + compressão + filtro ADX
-- **Saída:** breakeven + trailing ATR (`exit_manager.py`)
-- **Pares em produção:** EURUSD (90002), AUDUSD (90003)
+### Fundamentação
+Estratégia de tendência H1 baseada no padrão **Agulhada do Didi**: cruzamento simultâneo das linhas rápida e lenta do sistema Didi após período de compressão das médias (as três SMAs “coladas”). O edge exige que o candle do cruzamento contenha as três médias no corpo — filtro de qualidade do “buraco da agulha”.
+
+### Arquitetura
+
+| Arquivo | Função |
+|---------|--------|
+| `strategy.py` | `DidiAgulhadaStrategy` — detecção de cruzamento + compressão |
+| `engine.py` | `DidiBotEngine` — execução market + lote dinâmico |
+| `exit_manager.py` | Breakeven + trailing ATR em posições abertas |
+| `pair_config.py` | Bridge perfil → engine (magic, risco, símbolo) |
+| `profiles/v14_strict_core.py` | Parâmetros compartilhados H1 |
+| `profiles/*_v14_strict.py` | Perfis locked por par |
+
+### Lógica de entrada (H1)
+
+1. **Linhas Didi:** `fast_line = SMA(3) − SMA(8)`, `slow_line = SMA(20) − SMA(8)`
+2. **Cruzamento (lookback 1 barra):**
+   - Compra: `fast_line` cruza de baixo para cima do zero **e** `slow_line` cruza de cima para baixo
+   - Venda: inverso
+3. **Compressão:** spread máx−mín das 3 SMAs ≤ 25 pips na barra anterior ao sinal
+4. **MAs no candle:** as 3 SMAs devem estar dentro do range High/Low do candle gatilho
+5. **ADX:** desligado no locked (`USE_ADX_FILTER = False`)
+
+### Lógica de saída
+
+- **SL:** `ATR(14) × 1.5` a partir da entrada
+- **TP:** `RR_RATIO = 2.0` (risco fixo 2R)
+- **Breakeven:** ativa em `BE_RATIO = 1.0` (1R a favor)
+- **Trailing:** ATR × 1.0, só após breakeven (`TRAILING_AFTER_BE = True`)
+
+### Parâmetros locked (core)
+
+| Parâmetro | Valor |
+|-----------|-------|
+| `SMA_FAST / MID / SLOW` | 3 / 8 / 20 |
+| `COMPRESSION_MAX_PIPS` | 25 |
+| `ATR_SL_MULT` | 1.5 |
+| `RR_RATIO` | 2.0 |
+| `RISK_PERCENT` | 1% |
 
 ### Perfis locked
-| Perfil | Arquivo |
-|--------|---------|
-| EURUSD | `didi_bot/profiles/eurusd_v14_strict.py` |
-| AUDUSD | `didi_bot/profiles/audusd_v14_strict.py` |
+| Perfil | Magic | Arquivo |
+|--------|-------|---------|
+| EURUSD | 90002 | `didi_bot/profiles/eurusd_v14_strict.py` |
+| AUDUSD | 90003 | `didi_bot/profiles/audusd_v14_strict.py` |
 
 ### Validação (referência)
 
@@ -96,14 +137,43 @@ Pares explorados e **rejeitados:** GBPUSD, USDJPY, USDCAD, USDCHF.
 
 ## 2. Breakout H1 (`breakout_bot/`)
 
-### Estratégia
-- **Timeframe:** H1
-- **Par:** GOLD (XM)
-- **Lógica:** rompimento de janela (W=18, S=3), RR=3.0, filtro de volume
-- **Magic:** 90004
+### Fundamentação
+Rompimento de range em H1: o preço fecha fora do suporte/resistência formado por uma janela deslocada de barras. Edge validado no GOLD em regime de expansão (2025–2026); sofre em mercados laterais prolongados (2022–2023).
+
+### Arquitetura
+
+| Arquivo | Função |
+|---------|--------|
+| `strategy.py` | `BreakoutStrategy` — cálculo de suporte/resistência + sinal |
+| `engine.py` | Execução market na quebra |
+| `profiles/gold_locked.py` | Perfil selado W=18 S=3 RR=3.0 |
+
+### Lógica de entrada (H1)
+
+1. Janela: últimas `WINDOW = 18` barras H1, deslocadas `SHIFT = 3` (sem look-ahead na barra atual)
+2. `support = min(low)` da janela, `resistance = max(high)` da janela
+3. **Filtro volume:** `tick_volume` atual > média da janela (`USE_VOLUME_FILTER = True`)
+4. **Compra:** `close > resistance` → entrada no ask, SL no support
+5. **Venda:** `close < support` → entrada no bid, SL no resistance
+
+### Lógica de saída
+
+- **TP:** distância entrada−SL multiplicada por `RR_RATIO = 3.0`
+- Sem breakeven/trailing — saída fixa SL/TP
+
+### Parâmetros locked
+
+| Parâmetro | Valor |
+|-----------|-------|
+| `WINDOW` | 18 |
+| `SHIFT` | 3 |
+| `RR_RATIO` | 3.0 |
+| `USE_VOLUME_FILTER` | True |
+| `RISK_PERCENT` | 1% |
+| Magic | 90004 |
 
 ### Perfil locked
-`breakout_bot/profiles/gold_locked.py`
+`breakout_bot/profiles/gold_locked.py` — símbolo `GOLD` (XM)
 
 ### Validação
 
@@ -125,16 +195,54 @@ Pares explorados e **rejeitados:** GBPUSD, USDJPY, USDCAD, USDCHF.
 
 ## 3. ORB M15 NY Open (`orb_bot/`)
 
-### Estratégia
-- **Timeframe:** M15
-- **Par:** US30Cash (XM)
-- **Lógica:** Opening Range Breakout — caixa R15, entrada MARKET_CLOSE, RR=2.0, filtro volume
-- **Sessão NY (XM):** caixote 16:30, entrada até 20:00, EOD 23:00
-- **Magic:** 90005
-- **Nota:** STOP_ORDER rejeitado no grid (OOS negativo)
+### Fundamentação
+Opening Range Breakout na abertura de Nova York. O caixote inicial (primeiros 15 minutos da sessão NY na XM) define suporte/resistência intraday; entradas por fechamento de barra M15 fora do range. Alta frequência (~200+ trades/ano).
+
+### Arquitetura
+
+| Arquivo | Função |
+|---------|--------|
+| `strategy.py` | `ORBStrategy` — máquina de estados diária (`DayState`) |
+| `engine.py` | Market orders + flatten EOD |
+| `profiles/us30_locked.py` | Perfil selado R15 MARKET_CLOSE |
+| `profiles/us30_baseline.py` | Exploração / grid (não produção) |
+
+### Sessão NY (horário servidor XM)
+
+| Evento | XM | NY (EST) |
+|--------|-----|----------|
+| Abertura caixote R15 | 16:30 | 09:30 |
+| Início entradas | 16:45 | 09:45 |
+| Deadline entradas | 20:00 | 13:00 |
+| EOD flatten | 23:00 | 16:00 |
+
+### Lógica de entrada (M15)
+
+1. **Caixote R15:** High/Low da barra das 16:30 XM formam `box_high` / `box_low`
+2. **Entrada:** `ENTRY_TYPE = MARKET_CLOSE` — sinal no fechamento M15 que rompe o caixote
+3. **Filtro volume:** volume da barra > média dos últimos 10 períodos
+4. **Caixote estreito:** se `box_size < 80 pts`, SL no extremo oposto; senão SL no mid do caixote
+5. **1 trade/dia** (`MAX_TRADES_PER_DAY = 1`)
+6. **STOP_ORDER:** rejeitado no grid (OOS negativo) — não usar em produção
+
+### Lógica de saída
+
+- **TP:** `PAYOFF_RR = 2.0` sobre distância entrada−SL
+- **EOD:** flatten forçado às 23:00 XM
+
+### Parâmetros locked
+
+| Parâmetro | Valor |
+|-----------|-------|
+| `RANGE_MINUTES` | 15 |
+| `ENTRY_TYPE` | MARKET_CLOSE |
+| `PAYOFF_RR` | 2.0 |
+| `USE_VOLUME_FILTER` | True |
+| `RISK_PERCENT` | 1% |
+| Magic | 90005 |
 
 ### Perfil locked
-`orb_bot/profiles/us30_locked.py`
+`orb_bot/profiles/us30_locked.py` — símbolo `US30Cash` (XM)
 
 ### Validação
 
@@ -257,6 +365,33 @@ ATR_THRESHOLD_TRAILING = 0.90   # trailing só se atr_ratio D1 < 0.90
 
 ### Perfis exploratórios (não produção)
 `audusd_exploratory`, `gbpusd_exploratory`, `gold_exploratory`, `us30_exploratory`, `usdjpy_exploratory`
+
+Handoff técnico completo (sprints R1/R2/R2b, blueprint MQL5): [`../DOCUMENTATION.md`](../DOCUMENTATION.md)
+
+---
+
+## 5. Super Bot (`super_bot/`) — legado
+
+### Status: **sem edge — não produção**
+
+Mean reversion experimental. Grid search não encontrou combinação viável. Mantido no repositório como referência histórica.
+
+| Item | Valor |
+|------|-------|
+| Live | Não integrado ao portfólio |
+| Backtest | `./run.sh super_bot/backtest.py` |
+| Uso | Apenas pesquisa / curso |
+
+---
+
+## 6. Estratégias rejeitadas na exploração
+
+| Bot | Par(es) | Motivo |
+|-----|---------|--------|
+| Didi v1.4 | GBPUSD, USDJPY, USDCAD, USDCHF | Sem edge em walk-forward |
+| ORB | STOP_ORDER (vs MARKET_CLOSE) | OOS negativo no grid |
+| SMC | GBPUSD exploratory | Baseline negativo IS 2025 |
+| Super Bot | — | Sem edge global |
 
 ---
 
