@@ -6,6 +6,9 @@ Risco: 1% por bot | agregado max ~4% se todos stoparem no mesmo dia.
 
 POLL_SECONDS = 5
 
+# Sprint 0 — flatten sexta 21:00 XM; hiberna até domingo 22:00 XM
+FORCE_WEEKEND_LIQUIDATION = True
+
 # kind, profile_module, risk_percent
 SNIPERS = (
     ("didi", "eurusd_v14_strict", 1.0),

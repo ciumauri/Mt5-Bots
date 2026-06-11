@@ -35,6 +35,7 @@ from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
 from orb_bot.profiles import load as load_orb
 from portfolio import sniper_locked as portfolio
+from portfolio.session_guard import EngineSlot, default_guard
 
 _TRADE_MODE = {0: "Demo", 1: "Contest", 2: "Real"}
 
@@ -122,7 +123,32 @@ def _preflight(slots: list[SniperSlot]) -> None:
 
     print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
     print("Didi: BE+trailing | Breakout GOLD: W18 S3 | ORB US30: NY open R15 MARKET_CLOSE")
+    if getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", False):
+        print(
+            "[INIT] Weekend guard system: ENABLED "
+            "(Flatten: 21:00 XM | Resume: 22:00 XM)"
+        )
     print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.\n")
+
+
+def _engine_slots(slots: list[SniperSlot]) -> list[EngineSlot]:
+    return [
+        EngineSlot(
+            name=f"{slot.kind}/{slot.pair.symbol}",
+            magic=slot.pair.magic_number,
+            symbol=slot.pair.symbol,
+            slippage=slot.pair.slippage,
+            terminal=mt5,
+        )
+        for slot in slots
+    ]
+
+
+def _server_now() -> datetime:
+    ts = mt5.current_time()
+    if ts is None or ts <= 0:
+        return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)
 
 
 def main() -> None:
@@ -137,8 +163,17 @@ def main() -> None:
         mt5.shutdown()
         return
 
+    engine_slots = _engine_slots(slots)
+    weekend_enabled = getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", True)
+    guard = default_guard()
+
     try:
         while True:
+            now = _server_now()
+            if not guard.monitor(engine_slots, now, enabled=weekend_enabled):
+                time.sleep(portfolio.POLL_SECONDS)
+                continue
+
             for slot in slots:
                 slot.engine.tick()
             time.sleep(portfolio.POLL_SECONDS)
