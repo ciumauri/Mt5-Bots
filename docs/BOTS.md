@@ -2,6 +2,8 @@
 
 Laboratório quantitativo para **MetaTrader 5** (XM Global) em **Linux + Wine + Python 3.10**.
 
+**Handoff técnico SMC Sniper v1.0:** [`../DOCUMENTATION.md`](../DOCUMENTATION.md)
+
 Todos os scripts de produção rodam via:
 
 ```bash

@@ -4,7 +4,8 @@ Laboratório de trading algorítmico para **MetaTrader 5** (XM Global) via **Lin
 
 Portfólio live com **4 estratégias locked**, risco **1% por sniper** (~**4% agregado** se todos stoparem no mesmo dia). Módulo **SMC Sniper** em laboratório offline (3 perfis). Infra validada em backtest; **live em standby** até autorização explícita.
 
-**Documentação completa dos bots:** [`docs/BOTS.md`](docs/BOTS.md)
+**Documentação completa dos bots:** [`docs/BOTS.md`](docs/BOTS.md)  
+**Especificação técnica SMC Sniper v1.0 (handoff):** [`DOCUMENTATION.md`](DOCUMENTATION.md)
 
 ---
 
