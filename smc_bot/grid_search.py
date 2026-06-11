@@ -1,13 +1,17 @@
-"""Grid search SMC Sniper M15 — EURUSD IS 2025 (27 combos).
+"""Grid search SMC Sniper M15 — parametrizavel por perfil (IS 2025).
 
   ./run.sh smc_bot/grid_search.py
+  ./run.sh smc_bot/grid_search.py gold_exploratory
+  ./run.sh smc_bot/grid_search.py usdjpy_exploratory
+  ./run.sh smc_bot/grid_search.py us30_exploratory
 
-Eixos: MIN_BODY_RATIO, MIN_FVG_PIPS, TARGET_RR.
+Eixos definidos em GRID_AXES de cada perfil (escala via POINT do ativo).
 """
 
 import csv
 import itertools
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -23,18 +27,36 @@ from smc_bot import config
 from smc_bot.engine import SMCEngine
 from smc_bot.profiles import apply, load
 
-SYMBOL = "EURUSD"
-BODY_VALUES = (0.55, 0.60, 0.65)
-FVG_VALUES = (2.0, 2.5, 3.0)
-RR_VALUES = (1.8, 2.0, 2.2)
-
 IS_RANGE = ("01.01.2025", "31.12.2025 23:59")
-RESULTS_CSV = ROOT / "Reports" / "grid_search_smc_eurusd.csv"
-RUN_LOG = ROOT / "Reports" / "grid_search_smc_run.log"
 
-MIN_TRADES_TARGET = 30
-MIN_WR_TARGET = 34.0
-V12_NET = 71.99
+VALID_PROFILES = (
+    "core",
+    "eurusd_locked",
+    "gold_exploratory",
+    "us30_exploratory",
+    "usdjpy_exploratory",
+    "gbpusd_exploratory",
+    "audusd_exploratory",
+)
+
+
+def _resolve_profile() -> str:
+    profile = (
+        sys.argv[1]
+        if len(sys.argv) > 1
+        else os.getenv("SMC_GRID_PROFILE", "core")
+    ).lower().replace(".py", "")
+    if profile not in VALID_PROFILES:
+        raise SystemExit(f"Perfil invalido: {profile!r}. Use: {', '.join(VALID_PROFILES)}")
+    return profile
+
+
+def _paths(slug: str) -> tuple[Path, Path]:
+    reports = ROOT / "Reports"
+    return (
+        reports / f"grid_search_smc_{slug}.csv",
+        reports / f"grid_search_smc_{slug}_run.log",
+    )
 
 
 def _avg_rr(stats) -> float:
@@ -45,19 +67,17 @@ def _avg_rr(stats) -> float:
     return avg_win / avg_loss if avg_loss > 0 else 0.0
 
 
-def _apply(body: float, fvg_pips: float, target_rr: float) -> None:
+def _apply_combo(body: float, fvg_pips: float, target_rr: float) -> None:
     config.MIN_BODY_RATIO = body
     config.MIN_FVG_PIPS = fvg_pips
     config.TARGET_RR = target_rr
     config.USAR_ALVO_ESTRUTURAL = False
-    config.ACEITA_LONDON = True
-    config.ACEITA_NY = True
 
 
-def _tester_cfg(bot_name: str, start: str, end: str) -> dict:
+def _tester_cfg(symbol: str, bot_name: str, start: str, end: str) -> dict:
     return {
         "bot_name": bot_name,
-        "symbols": [SYMBOL],
+        "symbols": [symbol],
         "timeframe": "M15",
         "start_date": start,
         "end_date": end,
@@ -67,20 +87,33 @@ def _tester_cfg(bot_name: str, start: str, end: str) -> dict:
     }
 
 
-def _run(body: float, fvg_pips: float, target_rr: float, start: str, end: str) -> dict:
+def _run(
+    symbol: str,
+    body: float,
+    fvg_pips: float,
+    target_rr: float,
+    start: str,
+    end: str,
+    *,
+    min_trades: int,
+    min_wr: float,
+    baseline_net: float,
+) -> dict:
     from strategytester5.tester import StrategyTester
 
-    _apply(body, fvg_pips, target_rr)
+    _apply_combo(body, fvg_pips, target_rr)
     label = f"B{body}_F{fvg_pips}_RR{target_rr}"
     tester = StrategyTester(
-        tester_config=_tester_cfg(f"SMC Grid {label} IS2025", start, end),
+        tester_config=_tester_cfg(symbol, f"SMC Grid {symbol} {label} IS2025", start, end),
         mt5_instance=mt5,
         logging_level=logging.CRITICAL,
     )
-    engine = SMCEngine(tester.simulated_mt5, symbols=[SYMBOL])
+    engine = SMCEngine(tester.simulated_mt5, symbols=[symbol])
     stats = tester.run(engine.tick)
     if stats is None:
         return {
+            "profile": config.BOT_VERSION,
+            "symbol": symbol,
             "min_body_ratio": body,
             "min_fvg_pips": fvg_pips,
             "target_rr": target_rr,
@@ -91,17 +124,15 @@ def _run(body: float, fvg_pips: float, target_rr: float, start: str, end: str) -
             "max_dd_pct": 0.0,
             "avg_rr": 0.0,
             "eligible": False,
-            "beats_v12": False,
+            "beats_baseline": False,
         }
 
     wr = stats.profit_trades / stats.total_trades * 100 if stats.total_trades else 0.0
     avg_rr = _avg_rr(stats)
-    eligible = (
-        stats.total_trades >= MIN_TRADES_TARGET
-        and wr > MIN_WR_TARGET
-        and stats.net_profit > 0
-    )
+    eligible = stats.total_trades >= min_trades and wr > min_wr and stats.net_profit > 0
     return {
+        "profile": config.BOT_VERSION,
+        "symbol": symbol,
         "min_body_ratio": body,
         "min_fvg_pips": fvg_pips,
         "target_rr": target_rr,
@@ -112,7 +143,7 @@ def _run(body: float, fvg_pips: float, target_rr: float, start: str, end: str) -
         "max_dd_pct": round(stats.balance_drawdown_relative, 2),
         "avg_rr": round(avg_rr, 2),
         "eligible": eligible,
-        "beats_v12": stats.net_profit > V12_NET,
+        "beats_baseline": stats.net_profit > baseline_net,
     }
 
 
@@ -123,11 +154,11 @@ def _log(msg: str, log_fp) -> None:
         log_fp.flush()
 
 
-def _write_csv(rows: list[dict]) -> None:
+def _write_csv(rows: list[dict], csv_path: Path) -> None:
     if not rows:
         return
-    RESULTS_CSV.parent.mkdir(parents=True, exist_ok=True)
-    with RESULTS_CSV.open("w", newline="", encoding="utf-8") as f:
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    with csv_path.open("w", newline="", encoding="utf-8") as f:
         fields = list(rows[0].keys())
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
@@ -136,21 +167,42 @@ def _write_csv(rows: list[dict]) -> None:
 
 def _rank_key(row: dict) -> tuple:
     eligible = 1 if row["eligible"] else 0
-    return (eligible, row["net_profit"], row["total_trades"], row["win_rate_pct"])
+    return (eligible, row["net_profit"], -row["max_dd_pct"], row["total_trades"], row["win_rate_pct"])
 
 
 def main() -> None:
-    apply(load("core"))
-    connect_mt5()
+    profile_name = _resolve_profile()
+    apply(load(profile_name))
 
-    combos = list(itertools.product(BODY_VALUES, FVG_VALUES, RR_VALUES))
+    axes = getattr(config, "GRID_AXES", None)
+    if not axes:
+        raise SystemExit(f"Perfil {profile_name!r} nao define GRID_AXES.")
+
+    body_values = axes["body"]
+    fvg_values = axes["fvg"]
+    rr_values = axes["rr"]
+    baseline_net = float(getattr(config, "GRID_BASELINE_NET", 0.0))
+    min_trades = int(getattr(config, "GRID_MIN_TRADES", 30))
+    min_wr = float(getattr(config, "GRID_MIN_WR", 34.0))
+    slug = getattr(config, "GRID_SLUG", profile_name.replace("_exploratory", ""))
+    symbol = config.SYMBOL
+    point = float(getattr(config, "POINT", 0.00001))
+
+    results_csv, run_log = _paths(slug)
+    combos = list(itertools.product(body_values, fvg_values, rr_values))
     is_start, is_end = IS_RANGE
 
-    RUN_LOG.parent.mkdir(parents=True, exist_ok=True)
-    with RUN_LOG.open("w", encoding="utf-8") as log_fp:
+    connect_mt5()
+
+    run_log.parent.mkdir(parents=True, exist_ok=True)
+    with run_log.open("w", encoding="utf-8") as log_fp:
         _log(
-            f"SMC EURUSD grid | {len(combos)} combos | IS {is_start} -> {is_end}\n"
-            f"Alvo: trades>={MIN_TRADES_TARGET} WR>{MIN_WR_TARGET}% net>0 | v1.2 ref=+{V12_NET:.2f}\n",
+            f"SMC grid [{profile_name}] {symbol} | POINT={point} | {len(combos)} combos | "
+            f"IS {is_start} -> {is_end}\n"
+            f"Eixos body={body_values} fvg={fvg_values} rr={rr_values}\n"
+            f"Killzones Londres={'ON' if config.ACEITA_LONDON else 'OFF'} "
+            f"NY={'ON' if config.ACEITA_NY else 'OFF'}\n"
+            f"Alvo: trades>={min_trades} WR>{min_wr}% net>0 | baseline ref=+{baseline_net:.2f}\n",
             log_fp,
         )
         t0 = time.time()
@@ -158,9 +210,19 @@ def main() -> None:
 
         for i, (body, fvg, rr) in enumerate(combos, 1):
             _log(f"[{i}/{len(combos)}] body={body} fvg={fvg}p RR={rr} ...", log_fp)
-            row = _run(body, fvg, rr, is_start, is_end)
+            row = _run(
+                symbol,
+                body,
+                fvg,
+                rr,
+                is_start,
+                is_end,
+                min_trades=min_trades,
+                min_wr=min_wr,
+                baseline_net=baseline_net,
+            )
             rows.append(row)
-            _write_csv(rows)
+            _write_csv(rows, results_csv)
             flag = "OK" if row["eligible"] else "--"
             _log(
                 f"    [{flag}] net={row['net_profit']:+.2f} trades={row['total_trades']} "
@@ -171,12 +233,12 @@ def main() -> None:
 
         rows.sort(key=_rank_key, reverse=True)
         eligible_rows = [r for r in rows if r["eligible"]]
-        _write_csv(rows)
+        _write_csv(rows, results_csv)
 
         elapsed = time.time() - t0
-        _log(f"\nConcluido em {elapsed / 60:.1f} min. CSV: {RESULTS_CSV}\n", log_fp)
+        _log(f"\nConcluido em {elapsed / 60:.1f} min. CSV: {results_csv}\n", log_fp)
         _log(
-            f"Elegiveis (trades>={MIN_TRADES_TARGET}, WR>{MIN_WR_TARGET}%, net>0): "
+            f"Elegiveis (trades>={min_trades}, WR>{min_wr}%, net>0): "
             f"{len(eligible_rows)}/{len(rows)}\n",
             log_fp,
         )
@@ -205,7 +267,8 @@ def main() -> None:
             )
         else:
             _log(
-                "\nNenhum combo atingiu massa critica (30 trades + WR>34%). Use TOP 3 como guia.",
+                f"\nNenhum combo atingiu massa critica ({min_trades} trades + WR>{min_wr}%). "
+                "Use TOP 3 como guia.",
                 log_fp,
             )
 

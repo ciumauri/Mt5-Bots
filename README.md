@@ -1,8 +1,17 @@
-# Mt5 Bots — Portfólio Quantitativo (4 Snipers)
+# Mt5 Bots — Portfólio Quantitativo
 
 Laboratório de trading algorítmico para **MetaTrader 5** (XM Global) via **Linux + Wine + Python 3.10**.
 
-Portfólio unificado com **4 estratégias locked**, risco **1% por sniper** (~**4% agregado** se todos stoparem no mesmo dia). Infra validada em backtest; **live em standby** até autorização explícita.
+Portfólio live com **4 estratégias locked**, risco **1% por sniper** (~**4% agregado** se todos stoparem no mesmo dia). Módulo **SMC Sniper** em laboratório offline (3 perfis). Infra validada em backtest; **live em standby** até autorização explícita.
+
+**Catálogo geral:** [`docs/BOTS.md`](docs/BOTS.md)
+
+| Handoff técnico | Estratégia |
+|-----------------|------------|
+| [`docs/DIDI.md`](docs/DIDI.md) | Didi Agulhada v1.4 Strict H1 |
+| [`docs/BREAKOUT.md`](docs/BREAKOUT.md) | Breakout H1 GOLD |
+| [`docs/ORB.md`](docs/ORB.md) | ORB M15 US30Cash |
+| [`DOCUMENTATION.md`](DOCUMENTATION.md) | SMC Sniper v1.0 |
 
 ---
 
@@ -26,7 +35,9 @@ Variáveis em `.env.example`. O `run.sh` carrega `.env` automaticamente.
 
 ---
 
-## Portfólio — 4 Snipers Locked
+## Frota — resumo
+
+### Portfólio live (4 snipers)
 
 | Bot | Par | Magic | Risco | Perfil |
 |-----|-----|-------|-------|--------|
@@ -34,6 +45,16 @@ Variáveis em `.env.example`. O `run.sh` carrega `.env` automaticamente.
 | Didi Agulhada v1.4 Strict H1 | AUDUSD | 90003 | 1% | `didi_bot/profiles/audusd_v14_strict.py` |
 | Breakout H1 | GOLD | 90004 | 1% | `breakout_bot/profiles/gold_locked.py` |
 | ORB M15 (NY Open) | US30Cash | 90005 | 1% | `orb_bot/profiles/us30_locked.py` |
+
+### SMC Sniper — laboratório offline
+
+| Perfil | Par | Magic | Risco | Saída | Status |
+|--------|-----|-------|-------|-------|--------|
+| `eurusd_locked` | EURUSD | 90006 | 1% | TP fixo 2.0R | Aguardando vol macro |
+| `gold_locked` | GOLD | 90007 | 0.5% | TP fixo 2.0R | Aguardando vol macro |
+| `usdjpy_locked` | USDJPY | 90011 | 0.5% | Híbrido (TP + trailing condicional) | Melhor edge |
+
+Detalhes, sprints R1/R2/R2b e comandos: [`docs/BOTS.md`](docs/BOTS.md#4-smc-sniper-v10-smc_bot).
 
 **Arquitetura live:** um processo, uma conexão MT5, engines isolados por Magic Number.
 
@@ -179,6 +200,12 @@ A soma dos anos isolados no GOLD (~+$3.369) **≠** backtest contínuo (+$766). 
 ./run.sh orb_bot/backtest_stress.py
 ./run.sh orb_bot/backtest_stress.py --yearly --quiet
 ./run.sh orb_bot/grid_search.py
+
+# SMC Sniper (laboratório)
+./run.sh smc_bot/backtest_oos.py eurusd_locked is2025
+./run.sh smc_bot/backtest_oos.py usdjpy_locked oos2026
+./run.sh smc_bot/backtest_symbol.py --profile gold_locked
+./run.sh smc_bot/grid_search.py --profile usdjpy_locked
 ```
 
 ### Exploração (não produção)
@@ -205,6 +232,12 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 │   ├── profiles/us30_locked.py
 │   ├── profiles/us30_baseline.py  # exploracao / grid
 │   └── backtest_*.py
+├── smc_bot/                   # SMC Sniper M15 (laboratório offline)
+│   ├── profiles/              # locked + exploratórios
+│   ├── engine.py / strategy.py
+│   └── backtest_*.py
+├── docs/
+│   └── BOTS.md                # documentação completa dos bots
 ├── super_bot/                 # Legado / sem edge (não produção)
 ├── mt5_connect.py             # Conexão MT5 + .env
 ├── run.sh                     # Wrapper Wine/Python
@@ -217,7 +250,8 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 
 | Item | Estado |
 |------|--------|
-| Perfis locked | Selados |
+| Portfólio 4 snipers (live) | Selados |
+| SMC Sniper (3 perfis) | Laboratório; USDJPY híbrido homologado |
 | Backtest 4Y + yearly | Concluído |
 | `live_portfolio.py --check` | OK |
 | Live / demo forward | **Standby** — aguardando autorização |
