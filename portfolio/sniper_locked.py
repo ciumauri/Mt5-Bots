@@ -1,7 +1,8 @@
-"""Portfólio unificado — 4 snipers locked (NAO ALTERAR).
+"""Portfólio unificado — 5 snipers locked.
 
-Didi EURUSD (90002) + Didi AUDUSD (90003) + Breakout GOLD (90004) + ORB US30 (90005)
-Risco: 1% por bot | agregado max ~4% se todos stoparem no mesmo dia.
+Didi EURUSD (90002) + Didi AUDUSD (90003) + Breakout GOLD (90004)
++ ORB US30 (90005) + SMC USDJPY hybrid (90011)
+Risco: 1% nos 4 primeiros, 0.5% SMC | agregado max ~4.5% se todos stoparem no mesmo dia.
 """
 
 POLL_SECONDS = 5
@@ -15,4 +16,5 @@ SNIPERS = (
     ("didi", "audusd_v14_strict", 1.0),
     ("breakout", "gold_locked", 1.0),
     ("orb", "us30_locked", 1.0),
+    ("smc", "usdjpy_locked", 0.5),
 )
