@@ -1,8 +1,13 @@
-"""Walk-forward SMC Sniper M15 — EURUSD locked.
+"""Walk-forward SMC Sniper M15 — perfis locked.
 
+  ./run.sh smc_bot/backtest_oos.py
   ./run.sh smc_bot/backtest_oos.py is2025
   ./run.sh smc_bot/backtest_oos.py oos2026
-  ./run.sh smc_bot/backtest_oos.py
+  ./run.sh smc_bot/backtest_oos.py gold_locked
+  ./run.sh smc_bot/backtest_oos.py gold_locked is2025
+  ./run.sh smc_bot/backtest_oos.py usdjpy_locked
+  ./run.sh smc_bot/backtest_oos.py usdjpy_locked is2025
+  ./run.sh smc_bot/backtest_oos.py eurusd_locked oos2026
 """
 
 import os
@@ -24,17 +29,12 @@ from smc_bot.engine import SMCEngine
 from smc_bot.profiles import apply, load
 from smc_bot.profiles import core
 
-_PERIODS = {
-    "is2025": (
-        "SMC Sniper M15 EURUSD [LOCKED IS2025]",
-        "01.01.2025",
-        "31.12.2025 23:59",
-    ),
-    "oos2026": (
-        "SMC Sniper M15 EURUSD [LOCKED OOS2026]",
-        "01.01.2026",
-        "05.06.2026 23:59",
-    ),
+_PROFILES = ("eurusd_locked", "gold_locked", "usdjpy_locked")
+_PERIODS = ("is2025", "oos2026")
+
+_PERIOD_RANGE = {
+    "is2025": ("01.01.2025", "31.12.2025 23:59"),
+    "oos2026": ("01.01.2026", "05.06.2026 23:59"),
 }
 
 
@@ -46,15 +46,37 @@ def _avg_rr(stats) -> float:
     return avg_win / avg_loss if avg_loss > 0 else 0.0
 
 
+def _resolve() -> tuple[str, str]:
+    args = [a.lower().replace(".py", "") for a in sys.argv[1:]]
+    env_profile = os.getenv("SMC_WF_PROFILE", "").lower()
+    env_period = os.getenv("SMC_WF", "").lower()
+
+    profile = "eurusd_locked"
+    period = "oos2026"
+
+    for arg in args:
+        if arg in _PROFILES:
+            profile = arg
+        elif arg in _PERIODS:
+            period = arg
+
+    if env_profile in _PROFILES:
+        profile = env_profile
+    if env_period in _PERIODS:
+        period = env_period
+
+    return profile, period
+
+
 def main() -> None:
     from strategytester5.tester import StrategyTester
 
-    key = (sys.argv[1] if len(sys.argv) > 1 else os.getenv("SMC_WF", "oos2026")).lower()
-    if key not in _PERIODS:
-        raise SystemExit(f"Periodo invalido. Use: {', '.join(_PERIODS)}")
+    profile_name, period = _resolve()
+    apply(load(profile_name))
 
-    apply(load("eurusd_locked"))
-    bot_name, start, end = _PERIODS[key]
+    start, end = _PERIOD_RANGE[period]
+    label = "IS2025" if period == "is2025" else "OOS2026"
+    bot_name = f"{config.BOT_VERSION} {label}"
 
     tester_config = {
         "bot_name": bot_name,
@@ -78,9 +100,15 @@ def main() -> None:
 
     london = "ON" if config.ACEITA_LONDON else "OFF"
     ny = "ON" if config.ACEITA_NY else "OFF"
+    tp_mode = (
+        f"RR{config.RR_MIN}-{config.RR_MAX} ATR"
+        if getattr(config, "USE_REGIME_ADAPTIVE_TP", False)
+        else f"RR{config.TARGET_RR}"
+    )
     print(
-        f"SMC Sniper LOCKED | {key} | Londres={london} NY={ny} | "
-        f"TP=RR{config.TARGET_RR} | body>={config.MIN_BODY_RATIO} "
+        f"SMC Sniper [{profile_name}] | {period} | {config.SYMBOL} | "
+        f"risco={config.RISK_PERCENT}% | Londres={london} NY={ny} | "
+        f"TP={tp_mode} | body>={config.MIN_BODY_RATIO} "
         f"min_fvg={config.MIN_FVG_PIPS}p | HL-sim M15 | {start} -> {end}\n"
     )
 

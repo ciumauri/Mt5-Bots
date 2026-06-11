@@ -1,8 +1,15 @@
-"""Backtest SMC Sniper M15 — EURUSD baseline IS 2025.
+"""Backtest SMC Sniper M15 — perfil exploratorio ou core.
 
   ./run.sh smc_bot/backtest_symbol.py
+  ./run.sh smc_bot/backtest_symbol.py eurusd_locked
+  ./run.sh smc_bot/backtest_symbol.py gold_exploratory
+  ./run.sh smc_bot/backtest_symbol.py us30_exploratory
+  ./run.sh smc_bot/backtest_symbol.py gbpusd_exploratory
+  ./run.sh smc_bot/backtest_symbol.py usdjpy_exploratory
+  ./run.sh smc_bot/backtest_symbol.py audusd_exploratory
 """
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -29,14 +36,35 @@ def _avg_rr(stats) -> float:
     return avg_win / avg_loss if avg_loss > 0 else 0.0
 
 
+def _resolve_profile() -> str:
+    profile = (
+        sys.argv[1]
+        if len(sys.argv) > 1
+        else os.getenv("SMC_PROFILE", "core")
+    ).lower().replace(".py", "")
+    valid = (
+        "core",
+        "eurusd_locked",
+        "gold_exploratory",
+        "us30_exploratory",
+        "gbpusd_exploratory",
+        "usdjpy_exploratory",
+        "audusd_exploratory",
+    )
+    if profile not in valid:
+        raise SystemExit(f"Perfil invalido: {profile!r}. Use: {', '.join(valid)}")
+    return profile
+
+
 def main() -> None:
     from strategytester5.tester import StrategyTester
 
-    apply(load("core"))
+    profile_name = _resolve_profile()
+    apply(load(profile_name))
     symbol = config.SYMBOL
 
     tester_config = {
-        "bot_name": f"SMC Sniper M15 {symbol} [TUNING v1.2 IS2025]",
+        "bot_name": f"{config.BOT_VERSION} IS2025",
         "symbols": [symbol],
         **config.BACKTEST_RANGE,
         "start_date": "01.01.2025",
@@ -54,9 +82,10 @@ def main() -> None:
     engine = SMCEngine(tester.simulated_mt5, symbols=[symbol])
 
     london = "ON" if config.ACEITA_LONDON else "OFF"
+    ny = "ON" if config.ACEITA_NY else "OFF"
     tp_mode = f"RR{config.TARGET_RR}" if not config.USAR_ALVO_ESTRUTURAL else "PDH/PDL"
     print(
-        f"SMC Sniper M15 {symbol} | Londres+NY ({london}) | "
+        f"SMC Sniper M15 {symbol} [{profile_name}] | Londres={london} NY={ny} | "
         f"TP={tp_mode} | body>={config.MIN_BODY_RATIO} min_fvg={config.MIN_FVG_PIPS}p | "
         f"model={config.BACKTEST_RANGE['modelling']} | HL-sim M15 | "
         f"{tester_config['start_date']} -> {tester_config['end_date']}\n"

@@ -41,6 +41,7 @@ class StrategyResult:
     state: BotState
     context: TradeContext | None = None
     comment: str = ""
+    new_sl: float | None = None
 
 
 @dataclass
@@ -120,12 +121,119 @@ class SMCSniperStrategy:
     def _target_rr(self) -> float:
         return float(getattr(self.p, "TARGET_RR", 2.5))
 
+    def _rr_bounds(self) -> tuple[float, float]:
+        rr_max = float(getattr(self.p, "RR_MAX", self._target_rr()))
+        rr_min = float(getattr(self.p, "RR_MIN", 1.0))
+        return rr_min, rr_max
+
+    def _calculate_adaptive_rr(
+        self,
+        atr_d1_atual: float,
+        atr_historico_mediano: float,
+    ) -> float:
+        rr_min, rr_max = self._rr_bounds()
+        ratio_floor = float(getattr(self.p, "ATR_RATIO_FLOOR", 0.5))
+        ratio_ceil = float(getattr(self.p, "ATR_RATIO_CEIL", 1.0))
+
+        if atr_historico_mediano <= 0:
+            return rr_max
+
+        atr_ratio = atr_d1_atual / atr_historico_mediano
+        if atr_ratio >= ratio_ceil:
+            return rr_max
+        if atr_ratio <= ratio_floor:
+            return rr_min
+
+        span = ratio_ceil - ratio_floor
+        posicao = (atr_ratio - ratio_floor) / span if span > 0 else 0.0
+        return rr_min + posicao * (rr_max - rr_min)
+
+    def _effective_rr(
+        self,
+        atr_d1_atual: float | None,
+        atr_historico_mediano: float | None,
+    ) -> float:
+        if not bool(getattr(self.p, "USE_REGIME_ADAPTIVE_TP", False)):
+            return self._target_rr()
+        if atr_d1_atual is None or atr_historico_mediano is None:
+            return self._target_rr()
+        return self._calculate_adaptive_rr(atr_d1_atual, atr_historico_mediano)
+
     def _usar_alvo_estrutural(self) -> bool:
         return bool(getattr(self.p, "USAR_ALVO_ESTRUTURAL", True))
 
-    def _take_profit(self, direction: str, entry: float, sl: float) -> float:
+    def _use_structural_trailing(self) -> bool:
+        return bool(getattr(self.p, "USE_STRUCTURAL_TRAILING", False))
+
+    def _use_regime_conditional_trailing(self) -> bool:
+        return bool(getattr(self.p, "USE_REGIME_CONDITIONAL_TRAILING", False))
+
+    def _atr_ratio(
+        self,
+        atr_d1_atual: float | None,
+        atr_historico_mediano: float | None,
+    ) -> float | None:
+        if atr_d1_atual is None or atr_historico_mediano is None or atr_historico_mediano <= 0:
+            return None
+        return atr_d1_atual / atr_historico_mediano
+
+    def _should_apply_structural_trailing(
+        self,
+        atr_d1_atual: float | None,
+        atr_historico_mediano: float | None,
+    ) -> bool:
+        """R2 incondicional ou R2b: trailing apenas se atr_ratio D1 < limiar."""
+        if not self._use_structural_trailing():
+            return False
+        if not self._use_regime_conditional_trailing():
+            return True
+
+        ratio = self._atr_ratio(atr_d1_atual, atr_historico_mediano)
+        if ratio is None:
+            return False
+
+        threshold = float(getattr(self.p, "ATR_THRESHOLD_TRAILING", 0.90))
+        return ratio < threshold
+
+    def _structural_trailing_sl(
+        self,
+        candles_m15: Sequence[Candle],
+        direction: str,
+        current_sl: float,
+        bars_after_entry: int,
+    ) -> float | None:
+        """Sprint R2 — SL na min/max da barra M15 anterior (-/+ padding)."""
+        if bars_after_entry < 1 or len(candles_m15) < 2:
+            return None
+
+        pad = self._spread_pad()
+        prev = candles_m15[-2]
+
+        if direction == "buy_limit":
+            candidate = float(prev["low"]) - pad
+            if candidate > current_sl:
+                return candidate
+            return None
+
+        if direction == "sell_limit":
+            candidate = float(prev["high"]) + pad
+            if candidate < current_sl:
+                return candidate
+            return None
+
+        return None
+
+    def _take_profit(
+        self,
+        direction: str,
+        entry: float,
+        sl: float,
+        *,
+        atr_d1_atual: float | None = None,
+        atr_historico_mediano: float | None = None,
+    ) -> float:
         risk = abs(entry - sl)
-        rr = self._target_rr()
+        rr = self._effective_rr(atr_d1_atual, atr_historico_mediano)
         if direction == "sell_limit":
             return entry - risk * rr
         return entry + risk * rr
@@ -144,13 +252,25 @@ class SMCSniperStrategy:
         fvg: dict,
         pdh: float,
         pdl: float,
+        atr_d1_atual: float | None = None,
+        atr_historico_mediano: float | None = None,
     ) -> TradeContext | None:
         pad = self._spread_pad()
 
         if sweep == SweepType.PDH and fvg["tipo"] == FVGSide.BEAR.value:
             sl = float(sweep_candle["high"]) + pad
             entry = float(fvg["entrada_proximal"])
-            tp = float(pdl) if self._usar_alvo_estrutural() else self._take_profit("sell_limit", entry, sl)
+            tp = (
+                float(pdl)
+                if self._usar_alvo_estrutural()
+                else self._take_profit(
+                    "sell_limit",
+                    entry,
+                    sl,
+                    atr_d1_atual=atr_d1_atual,
+                    atr_historico_mediano=atr_historico_mediano,
+                )
+            )
             return TradeContext(
                 direction="sell_limit",
                 entry=entry,
@@ -165,7 +285,17 @@ class SMCSniperStrategy:
         if sweep == SweepType.PDL and fvg["tipo"] == FVGSide.BULL.value:
             sl = float(sweep_candle["low"]) - pad
             entry = float(fvg["entrada_proximal"])
-            tp = float(pdh) if self._usar_alvo_estrutural() else self._take_profit("buy_limit", entry, sl)
+            tp = (
+                float(pdh)
+                if self._usar_alvo_estrutural()
+                else self._take_profit(
+                    "buy_limit",
+                    entry,
+                    sl,
+                    atr_d1_atual=atr_d1_atual,
+                    atr_historico_mediano=atr_historico_mediano,
+                )
+            )
             return TradeContext(
                 direction="buy_limit",
                 entry=entry,
@@ -186,6 +316,8 @@ class SMCSniperStrategy:
         pdh: float,
         pdl: float,
         ordem_ativa: OrderSnapshot | None = None,
+        atr_d1_atual: float | None = None,
+        atr_historico_mediano: float | None = None,
     ) -> StrategyResult:
         """Processa um candle M15 fechado contra o estado atual."""
         if len(candles_m15) < 3:
@@ -208,6 +340,29 @@ class SMCSniperStrategy:
             if not ordem_ativa:
                 self.reset_ciclo("TRADE_CONCLUIDO")
                 return StrategyResult(action="SKIP", state=self.state, comment="TRADE_CONCLUIDO")
+
+            ctx = self._memory.context
+            if ctx is not None and self._should_apply_structural_trailing(
+                atr_d1_atual,
+                atr_historico_mediano,
+            ):
+                bars_after = int(ordem_ativa.get("bars_after_entry", 0))
+                current_sl = float(ordem_ativa.get("sl", ctx.sl))
+                new_sl = self._structural_trailing_sl(
+                    candles_m15,
+                    ctx.direction,
+                    current_sl,
+                    bars_after,
+                )
+                if new_sl is not None:
+                    return StrategyResult(
+                        action="UPDATE_SL",
+                        state=self.state,
+                        context=ctx,
+                        new_sl=new_sl,
+                        comment="STRUCTURAL_TRAIL_M15",
+                    )
+
             return StrategyResult(action="MONITOR_TRADE", state=self.state)
 
         if self.state == BotState.PENDING:
@@ -271,6 +426,8 @@ class SMCSniperStrategy:
                 fvg=fvg,
                 pdh=pdh,
                 pdl=pdl,
+                atr_d1_atual=atr_d1_atual,
+                atr_historico_mediano=atr_historico_mediano,
             )
             if ctx is None:
                 self.reset_ciclo("FVG_INCOERENTE_COM_SWEEP")

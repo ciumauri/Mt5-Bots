@@ -44,6 +44,23 @@ SIMULATE_HL_EXITS = True
 ACEITA_LONDON = True
 ACEITA_NY = True
 
+# Sprint R1 — alvo adaptativo por regime D1 (desligado no core)
+USE_REGIME_ADAPTIVE_TP = False
+
+# Sprint R2 — trailing estrutural M15 (barra anterior +/- padding)
+USE_STRUCTURAL_TRAILING = False
+
+# Sprint R2b — trailing só em compressão macro (atr_ratio D1 < limiar)
+USE_REGIME_CONDITIONAL_TRAILING = False
+ATR_THRESHOLD_TRAILING = 0.90
+
+ATR_PERIOD = 14
+ATR_MEDIAN_LOOKBACK = 14
+RR_MIN = 1.0
+RR_MAX = TARGET_RR
+ATR_RATIO_FLOOR = 0.5
+ATR_RATIO_CEIL = 1.0
+
 BACKTEST_RANGE = {
     "timeframe": "M15",
     "start_date": "01.01.2025",
@@ -53,3 +70,14 @@ BACKTEST_RANGE = {
     "leverage": "1:100",
     "deposit": 10000,
 }
+
+# Eixos grid IS 2025 — escala Forex (POINT=0.00001)
+GRID_AXES = {
+    "body": (0.55, 0.60, 0.65),
+    "fvg": (2.0, 2.5, 3.0),
+    "rr": (1.8, 2.0, 2.2),
+}
+GRID_BASELINE_NET = 71.99
+GRID_MIN_TRADES = 30
+GRID_MIN_WR = 34.0
+GRID_SLUG = "eurusd"
