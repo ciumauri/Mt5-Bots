@@ -152,8 +152,6 @@ def _preflight(slots: list[SniperSlot]) -> None:
             "(Flatten: 21:00 XM | Resume: 22:00 XM)"
         )
     print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.")
-    if not args.probe:
-        print("[LIVE] 1a subida do dia? Use --probe para validar execucao antes do loop.")
     hb = getattr(portfolio, "HEARTBEAT_SECONDS", 60)
     if hb > 0:
         print(f"[LIVE] Heartbeat a cada {hb}s — confirma que o loop esta vivo.\n")
@@ -185,6 +183,9 @@ def main() -> None:
         print("[CHECK] Portfólio validado. Nenhuma ordem enviada.")
         mt5.shutdown()
         return
+
+    if not args.probe:
+        print("[LIVE] 1a subida do dia? Use --probe para validar execucao antes do loop.")
 
     if args.probe:
         from portfolio.execution_probe import run_startup_probe
