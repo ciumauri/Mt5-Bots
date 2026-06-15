@@ -39,6 +39,7 @@ from smc_bot.engine import SMCEngine
 from smc_bot.profiles import apply as apply_smc
 from smc_bot.profiles import load as load_smc
 from portfolio import sniper_locked as portfolio
+from portfolio.live_status import print_heartbeat
 from portfolio.session_guard import EngineSlot, default_guard
 
 _TRADE_MODE = {0: "Demo", 1: "Contest", 2: "Real"}
@@ -57,6 +58,16 @@ def _parse_args() -> argparse.Namespace:
         "--check",
         action="store_true",
         help="Só conecta, valida simbolos e perfis; nao entra no loop",
+    )
+    p.add_argument(
+        "--no-heartbeat",
+        action="store_true",
+        help="Desliga o heartbeat periodico no terminal",
+    )
+    p.add_argument(
+        "--probe",
+        action="store_true",
+        help="Antes do loop: envia limit de teste (magic 90999) e cancela — valida execucao",
     )
     return p.parse_args()
 
@@ -140,7 +151,14 @@ def _preflight(slots: list[SniperSlot]) -> None:
             "[INIT] Weekend guard system: ENABLED "
             "(Flatten: 21:00 XM | Resume: 22:00 XM)"
         )
-    print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.\n")
+    print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.")
+    if not args.probe:
+        print("[LIVE] 1a subida do dia? Use --probe para validar execucao antes do loop.")
+    hb = getattr(portfolio, "HEARTBEAT_SECONDS", 60)
+    if hb > 0:
+        print(f"[LIVE] Heartbeat a cada {hb}s — confirma que o loop esta vivo.\n")
+    else:
+        print()
 
 
 def _engine_slots(slots: list[SniperSlot]) -> list[EngineSlot]:
@@ -168,21 +186,61 @@ def main() -> None:
         mt5.shutdown()
         return
 
+    if args.probe:
+        from portfolio.execution_probe import run_startup_probe
+
+        run_startup_probe(force=False)
+
     engine_slots = _engine_slots(slots)
     portfolio_symbols = sorted({s.pair.symbol for s in slots})
     weekend_enabled = getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", True)
+    heartbeat_secs = 0 if args.no_heartbeat else int(getattr(portfolio, "HEARTBEAT_SECONDS", 60))
     guard = default_guard()
+    cycle = 0
+    last_heartbeat = time.monotonic()
+
+    if heartbeat_secs > 0:
+        now0 = server_now(mt5, portfolio_symbols)
+        print_heartbeat(
+            slots,
+            now0,
+            cycle=0,
+            guard_active=guard.is_weekend_active,
+            poll_seconds=portfolio.POLL_SECONDS,
+        )
 
     try:
         while True:
             now = server_now(mt5, portfolio_symbols)
-            if not guard.monitor(engine_slots, now, enabled=weekend_enabled):
+            guard_active = not guard.monitor(engine_slots, now, enabled=weekend_enabled)
+            if guard_active:
                 time.sleep(portfolio.POLL_SECONDS)
+                cycle += 1
+                if heartbeat_secs > 0 and (time.monotonic() - last_heartbeat) >= heartbeat_secs:
+                    print_heartbeat(
+                        slots,
+                        now,
+                        cycle=cycle,
+                        guard_active=True,
+                        poll_seconds=portfolio.POLL_SECONDS,
+                    )
+                    last_heartbeat = time.monotonic()
                 continue
 
             for slot in slots:
                 slot.engine.tick()
             time.sleep(portfolio.POLL_SECONDS)
+            cycle += 1
+
+            if heartbeat_secs > 0 and (time.monotonic() - last_heartbeat) >= heartbeat_secs:
+                print_heartbeat(
+                    slots,
+                    now,
+                    cycle=cycle,
+                    guard_active=False,
+                    poll_seconds=portfolio.POLL_SECONDS,
+                )
+                last_heartbeat = time.monotonic()
     except KeyboardInterrupt:
         print(f"\n[{datetime.now(timezone.utc).strftime('%H:%M:%S')} UTC] Encerrando...")
     finally:

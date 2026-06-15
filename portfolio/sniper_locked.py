@@ -10,6 +10,9 @@ POLL_SECONDS = 5
 # Sprint 0 — flatten sexta 21:00 XM; hiberna até domingo 22:00 XM
 FORCE_WEEKEND_LIQUIDATION = True
 
+# Heartbeat no terminal a cada N segundos (0 = desligado)
+HEARTBEAT_SECONDS = 60
+
 # kind, profile_module, risk_percent
 SNIPERS = (
     ("didi", "eurusd_v14_strict", 1.0),

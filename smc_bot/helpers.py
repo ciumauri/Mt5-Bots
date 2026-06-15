@@ -1,6 +1,55 @@
 import pandas as pd
 
 
+def is_simulator(terminal) -> bool:
+    """Backtest usa simulated_mt5 com current_time(); MT5 live nao."""
+    return hasattr(terminal, "current_time")
+
+
+def send_pending_limit(
+    terminal,
+    *,
+    magic: int,
+    direction: str,
+    volume: float,
+    entry: float,
+    symbol: str,
+    sl: float,
+    tp: float,
+    comment: str,
+    slippage: int,
+) -> int | None:
+    """Envia BUY_LIMIT/SELL_LIMIT real ao MT5. Retorna ticket ou None."""
+    if direction == "buy_limit":
+        order_type = terminal.ORDER_TYPE_BUY_LIMIT
+    elif direction == "sell_limit":
+        order_type = terminal.ORDER_TYPE_SELL_LIMIT
+    else:
+        return None
+
+    request = {
+        "action": terminal.TRADE_ACTION_PENDING,
+        "symbol": symbol,
+        "volume": float(volume),
+        "type": order_type,
+        "price": float(entry),
+        "sl": float(sl),
+        "tp": float(tp),
+        "deviation": slippage,
+        "magic": magic,
+        "comment": comment,
+        "type_time": terminal.ORDER_TIME_GTC,
+        "type_filling": terminal.ORDER_FILLING_RETURN,
+    }
+    result = terminal.order_send(request)
+    if result is None:
+        return None
+    if result.retcode != terminal.TRADE_RETCODE_DONE:
+        print(f"[SMC] order_send retcode={result.retcode} {result.comment}")
+        return None
+    return int(result.order)
+
+
 def get_rates(terminal, symbol: str, timeframe: int, count: int) -> pd.DataFrame | None:
     rates = terminal.copy_rates_from_pos(symbol, timeframe, 0, count)
     if rates is None or len(rates) < 1:
