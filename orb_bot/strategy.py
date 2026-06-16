@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from orb_bot import config
-from orb_bot.helpers import get_rates, minutes_of_day
+from orb_bot.helpers import bar_datetime, get_rates, minutes_of_day
 
 
 @dataclass
@@ -60,7 +60,7 @@ class ORBStrategy:
         self._last_bar[symbol] = bar_time
 
         row = df.iloc[-1]
-        dt = datetime.fromtimestamp(bar_time, tz=timezone.utc).replace(tzinfo=None)
+        dt = bar_datetime(int(row["time"]))
         if dt.weekday() >= 5:
             return None
 
@@ -68,7 +68,7 @@ class ORBStrategy:
         state = self._state(symbol)
 
         if not state.box_ready:
-            self._build_box(state, dt, row, df)
+            self._build_box(state, dt, row, df, symbol)
             return None
 
         bar_min = minutes_of_day(dt.hour, dt.minute)
@@ -97,7 +97,7 @@ class ORBStrategy:
 
         return self._market_signal(symbol, state, row, df)
 
-    def _build_box(self, state: DayState, dt: datetime, row, df) -> None:
+    def _build_box(self, state: DayState, dt: datetime, row, df, symbol: str) -> None:
         bar_min = minutes_of_day(dt.hour, dt.minute)
         box_start = minutes_of_day(config.BOX_OPEN_HOUR, config.BOX_OPEN_MINUTE)
 
@@ -111,6 +111,12 @@ class ORBStrategy:
             state.entry_start_min = box_start + 15
             if config.USE_VOLUME_FILTER and not self._volume_ok_at(df, row):
                 state.traded = True
+            else:
+                print(
+                    f"[ORB] Caixote {state.session_date} {symbol} "
+                    f"hi={state.box_high:.2f} lo={state.box_low:.2f} "
+                    f"entrada a partir de {state.entry_start_min // 60:02d}:{state.entry_start_min % 60:02d}"
+                )
             return
 
         if config.RANGE_MINUTES == 30:
