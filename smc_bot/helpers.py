@@ -51,7 +51,8 @@ def send_pending_limit(
 
 
 def get_rates(terminal, symbol: str, timeframe: int, count: int) -> pd.DataFrame | None:
-    rates = terminal.copy_rates_from_pos(symbol, timeframe, 0, count)
+    """Velas fechadas — pos=0 no MT5 e a vela em formacao."""
+    rates = terminal.copy_rates_from_pos(symbol, timeframe, 1, count)
     if rates is None or len(rates) < 1:
         return None
     return pd.DataFrame(rates)
