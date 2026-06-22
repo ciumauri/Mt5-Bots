@@ -134,6 +134,12 @@ def main() -> None:
         f"{tester_config['start_date']} -> {tester_config['end_date']}\n"
     )
     tester.run(engine.tick)
+
+    from portfolio.validate_runner import validate_tester
+
+    period_key = (sys.argv[1] if len(sys.argv) > 1 else os.getenv("DIDI_WF_PERIOD", "gbpusd-full")).lower()
+    validate_tester(tester, f"didi_{symbol.lower()}_{period_key}")
+
     mt5.shutdown()
 
 

@@ -83,6 +83,11 @@ def main() -> None:
         f"\nResultado: net={stats.net_profit:+.2f} trades={stats.total_trades} "
         f"WR={wr:.1f}% DD={stats.balance_drawdown_relative:.2f}%"
     )
+
+    from portfolio.validate_runner import validate_tester
+
+    validate_tester(tester, f"orb_us30_{key}")
+
     mt5.shutdown()
 
 
