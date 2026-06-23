@@ -47,10 +47,12 @@ def validate_walk_forward(
     oos_days: int,
     deposit: float = 10_000.0,
     min_wfe_pct: float = 70.0,
+    min_oos_trades: int = 5,
 ) -> dict:
     """Compara IS vs OOS apos dois backtests separados."""
     is_net = is_result["curve"].get("total_return_usd", 0.0)
     oos_net = oos_result["curve"].get("total_return_usd", 0.0)
+    oos_trades = int(oos_result["curve"].get("total_trades", 0))
     wfe = PortfolioValidationEngine.walk_forward_efficiency(
         is_net, oos_net, is_days, oos_days, deposit=deposit
     )
@@ -58,8 +60,16 @@ def validate_walk_forward(
     print("\n=== WALK-FORWARD EFFICIENCY ===")
     print(f"IS anualizado:  {wfe['is_annual_pct']:+.2f}%")
     print(f"OOS anualizado: {wfe['oos_annual_pct']:+.2f}%")
+    print(f"OOS trades:     {oos_trades}")
     print(f"WFE:            {wfe['wfe_pct']:.1f}%  (meta >= {min_wfe_pct:.0f}%)")
-    wfe["aprovada"] = wfe["wfe_pct"] >= min_wfe_pct
+    if oos_trades < min_oos_trades:
+        print(
+            f"=> [WFE INCONCLUSIVO] OOS com {oos_trades} trades "
+            f"(minimo {min_oos_trades} para WFE confiavel)."
+        )
+        wfe["aprovada"] = None
+    else:
+        wfe["aprovada"] = wfe["wfe_pct"] >= min_wfe_pct
     return wfe
 
 
@@ -84,7 +94,14 @@ def _print_veredict(slug: str, mc: dict, curve: dict, veredict: dict) -> None:
     print(f"DD Monte Carlo 95%: {mc['mc_expected_drawdown_95ci'] * 100:.2f}%")
     print(f"Pior cauda MC:      {mc['mc_worst_case_simulated'] * 100:.2f}%")
 
-    if veredict["aprovada"]:
+    min_trades = veredict.get("criteria", ValidationCriteria()).min_trades_for_verdict
+    if veredict.get("motivo") == "amostra_insuficiente":
+        print(
+            f"=> [AMOSTRA INSUFICIENTE] {curve['total_trades']} trades "
+            f"(minimo {min_trades} para veredito estatistico)."
+        )
+        print("   Metricas exibidas acima sao informativas — nao reprova o bot.")
+    elif veredict["aprovada"]:
         print("=> [APROVADA] Passou nos criterios de estresse estatistico.")
     else:
         print("=> [REJEITADA] Falha nos criterios de estresse estatistico.")

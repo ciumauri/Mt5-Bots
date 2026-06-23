@@ -14,6 +14,8 @@ class ValidationCriteria:
     min_recovery_factor: float = 4.0
     min_profit_factor: float = 1.2
     min_wfe_pct: float = 70.0
+    min_trades_for_verdict: int = 8
+    min_oos_trades_for_wfe: int = 5
 
 
 class PortfolioValidationEngine:
@@ -192,6 +194,17 @@ class PortfolioValidationEngine:
 
         if not mc or not curve:
             return {"aprovada": False, "motivo": "sem trades", "mc": mc, "curve": curve}
+
+        n = curve["total_trades"]
+        if n < criteria.min_trades_for_verdict:
+            return {
+                "aprovada": None,
+                "motivo": "amostra_insuficiente",
+                "checks": {},
+                "mc": mc,
+                "curve": curve,
+                "criteria": criteria,
+            }
 
         checks = {
             "mc_dd_95ci_ok": mc["mc_expected_drawdown_95ci"] >= criteria.max_mc_drawdown_95ci,
