@@ -1,11 +1,18 @@
 import pandas as pd
+from datetime import datetime, timezone
 
 
 def get_rates(terminal, symbol: str, timeframe: int, count: int) -> pd.DataFrame | None:
-    rates = terminal.copy_rates_from_pos(symbol, timeframe, 0, count)
+    """Barras M15/H1 fechadas. pos=0 no MT5 e a vela em formacao — ignoramos."""
+    rates = terminal.copy_rates_from_pos(symbol, timeframe, 1, count)
     if rates is None or len(rates) < 2:
         return None
     return pd.DataFrame(rates)
+
+
+def bar_datetime(bar_time: int) -> datetime:
+    """Horario da vela = relogio do servidor XM (via timestamp MT5)."""
+    return datetime.fromtimestamp(int(bar_time), tz=timezone.utc).replace(tzinfo=None)
 
 
 def pos_exists(terminal, symbol: str, magic: int, pos_type: int) -> bool:

@@ -1,4 +1,4 @@
-"""Portfólio unificado — 4 snipers locked (demo, quando autorizado).
+"""Portfólio unificado — 5 snipers locked (demo).
 
   ./run.sh live_portfolio.py --check     # valida MT5 + perfis, nao opera
   ./run.sh live_portfolio.py           # loop live (demo + Algotrading ON)
@@ -8,6 +8,7 @@ Bots:
   Didi v1.4 H1  AUDUSD  magic 90003  1%
   Breakout H1     GOLD    magic 90004  1%
   ORB M15         US30    magic 90005  1%
+  SMC Sniper M15  USDJPY  magic 90011  0.5%  (hibrido)
 """
 
 import argparse
@@ -30,11 +31,16 @@ from didi_bot.engine import DidiBotEngine
 from didi_bot.pair_config import PairConfig, from_profile
 from didi_bot.profiles import apply as apply_didi
 from didi_bot.profiles import load as load_didi
-from mt5_connect import connect_mt5
+from mt5_connect import connect_mt5, server_now
 from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
 from orb_bot.profiles import load as load_orb
+from smc_bot.engine import SMCEngine
+from smc_bot.profiles import apply as apply_smc
+from smc_bot.profiles import load as load_smc
 from portfolio import sniper_locked as portfolio
+from portfolio.live_status import print_heartbeat
+from portfolio.session_guard import EngineSlot, default_guard
 
 _TRADE_MODE = {0: "Demo", 1: "Contest", 2: "Real"}
 
@@ -47,11 +53,21 @@ class SniperSlot:
 
 
 def _parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Portfólio 4 snipers (locked)")
+    p = argparse.ArgumentParser(description="Portfólio 5 snipers (locked)")
     p.add_argument(
         "--check",
         action="store_true",
         help="Só conecta, valida simbolos e perfis; nao entra no loop",
+    )
+    p.add_argument(
+        "--no-heartbeat",
+        action="store_true",
+        help="Desliga o heartbeat periodico no terminal",
+    )
+    p.add_argument(
+        "--probe",
+        action="store_true",
+        help="Antes do loop: envia limit de teste (magic 90999) e cancela — valida execucao",
     )
     return p.parse_args()
 
@@ -76,6 +92,11 @@ def _load_portfolio() -> list[SniperSlot]:
             apply_orb(profile)
             pair = from_profile(profile, risk_percent=risk)
             engine = ORBEngine(mt5, pair=pair)
+        elif kind == "smc":
+            profile = load_smc(profile_name)
+            apply_smc(profile)
+            pair = from_profile(profile, risk_percent=risk)
+            engine = SMCEngine(mt5, pair=pair)
         else:
             raise ValueError(f"kind desconhecido: {kind}")
         slots.append(SniperSlot(kind=kind, pair=pair, engine=engine))
@@ -107,7 +128,7 @@ def _preflight(slots: list[SniperSlot]) -> None:
             if not mt5.symbol_select(symbol, True):
                 raise RuntimeError(f"Nao foi possivel selecionar {symbol}: {mt5.last_error()}")
 
-    print("=== PORTFOLIO 4 SNIPERS [LOCKED] ===")
+    print("=== PORTFOLIO 5 SNIPERS [LOCKED] ===")
     print(f"Conta: {account.login} @ {account.server} [{mode}] | saldo={account.balance:.2f}")
     print(f"Poll={portfolio.POLL_SECONDS}s\n")
 
@@ -121,8 +142,34 @@ def _preflight(slots: list[SniperSlot]) -> None:
         )
 
     print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
-    print("Didi: BE+trailing | Breakout GOLD: W18 S3 | ORB US30: NY open R15 MARKET_CLOSE")
-    print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.\n")
+    print(
+        "Didi: BE+trailing | Breakout GOLD: W18 S3 | ORB US30: NY R15 | "
+        "SMC USDJPY: hybrid trailing"
+    )
+    if getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", False):
+        print(
+            "[INIT] Weekend guard system: ENABLED "
+            "(Flatten: 21:00 XM | Resume: 22:00 XM)"
+        )
+    print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.")
+    hb = getattr(portfolio, "HEARTBEAT_SECONDS", 60)
+    if hb > 0:
+        print(f"[LIVE] Heartbeat a cada {hb}s — confirma que o loop esta vivo.\n")
+    else:
+        print()
+
+
+def _engine_slots(slots: list[SniperSlot]) -> list[EngineSlot]:
+    return [
+        EngineSlot(
+            name=f"{slot.kind}/{slot.pair.symbol}",
+            magic=slot.pair.magic_number,
+            symbol=slot.pair.symbol,
+            slippage=slot.pair.slippage,
+            terminal=mt5,
+        )
+        for slot in slots
+    ]
 
 
 def main() -> None:
@@ -137,11 +184,64 @@ def main() -> None:
         mt5.shutdown()
         return
 
+    if not args.probe:
+        print("[LIVE] 1a subida do dia? Use --probe para validar execucao antes do loop.")
+
+    if args.probe:
+        from portfolio.execution_probe import run_startup_probe
+
+        run_startup_probe(force=False)
+
+    engine_slots = _engine_slots(slots)
+    portfolio_symbols = sorted({s.pair.symbol for s in slots})
+    weekend_enabled = getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", True)
+    heartbeat_secs = 0 if args.no_heartbeat else int(getattr(portfolio, "HEARTBEAT_SECONDS", 60))
+    guard = default_guard()
+    cycle = 0
+    last_heartbeat = time.monotonic()
+
+    if heartbeat_secs > 0:
+        now0 = server_now(mt5, portfolio_symbols)
+        print_heartbeat(
+            slots,
+            now0,
+            cycle=0,
+            guard_active=guard.is_weekend_active,
+            poll_seconds=portfolio.POLL_SECONDS,
+        )
+
     try:
         while True:
+            now = server_now(mt5, portfolio_symbols)
+            guard_active = not guard.monitor(engine_slots, now, enabled=weekend_enabled)
+            if guard_active:
+                time.sleep(portfolio.POLL_SECONDS)
+                cycle += 1
+                if heartbeat_secs > 0 and (time.monotonic() - last_heartbeat) >= heartbeat_secs:
+                    print_heartbeat(
+                        slots,
+                        now,
+                        cycle=cycle,
+                        guard_active=True,
+                        poll_seconds=portfolio.POLL_SECONDS,
+                    )
+                    last_heartbeat = time.monotonic()
+                continue
+
             for slot in slots:
                 slot.engine.tick()
             time.sleep(portfolio.POLL_SECONDS)
+            cycle += 1
+
+            if heartbeat_secs > 0 and (time.monotonic() - last_heartbeat) >= heartbeat_secs:
+                print_heartbeat(
+                    slots,
+                    now,
+                    cycle=cycle,
+                    guard_active=False,
+                    poll_seconds=portfolio.POLL_SECONDS,
+                )
+                last_heartbeat = time.monotonic()
     except KeyboardInterrupt:
         print(f"\n[{datetime.now(timezone.utc).strftime('%H:%M:%S')} UTC] Encerrando...")
     finally:

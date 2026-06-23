@@ -15,6 +15,8 @@ from smc_bot.helpers import (
     count_bot_positions,
     ensure_symbol,
     get_rates,
+    is_simulator,
+    send_pending_limit,
 )
 from smc_bot.liquidity import DailyLiquidity, daily_levels_from_d1
 from smc_bot.sessions import SessionManager
@@ -31,6 +33,7 @@ class PendingOrder:
     sl: float
     tp: float
     status: str = "PENDING"
+    ticket: int | None = None
 
 
 @dataclass
@@ -55,6 +58,9 @@ class SMCEngine:
         self._trail: dict[str, TrailState] = {}
         self._d1_cache: dict[tuple[str, date], tuple[DailyLiquidity | None, float | None, float | None]] = {}
         self._verbose = bool(getattr(config, "ENGINE_VERBOSE", False))
+
+    def _is_live(self) -> bool:
+        return not is_simulator(self.terminal)
 
     def _trade(self, symbol: str) -> CTrade:
         if symbol not in self.trades:
@@ -140,8 +146,11 @@ class SMCEngine:
         high = float(row["high"])
         low = float(row["low"])
 
-        self._try_fill_pending(symbol, high, low, bar_time)
-        self._check_intrabar_exits(symbol, high, low)
+        if self._is_live():
+            self._sync_broker_pending(symbol, bar_time)
+        else:
+            self._try_fill_pending(symbol, high, low, bar_time)
+            self._check_intrabar_exits(symbol, high, low)
         self._sync_position_closed(symbol)
         self._bump_trail_counter(symbol, bar_time)
 
@@ -206,6 +215,38 @@ class SMCEngine:
                 if order.magic == self.magic:
                     return {"status": "PENDING", "symbol": symbol}
         return None
+
+    def _sync_broker_pending(self, symbol: str, bar_time: int) -> None:
+        """Live: broker preenche a limit; sincroniza posicao/ticket sem simular fill."""
+        pending = self._pending.get(symbol)
+        pos = self._bot_position(symbol)
+
+        if pos is not None:
+            if pending is not None:
+                self._pending[symbol] = None
+            trail = self._trail.setdefault(symbol, TrailState())
+            if trail.entry_bar_time is None:
+                trail.entry_bar_time = bar_time
+            if self._verbose:
+                print(
+                    f"[FILL] magic={self.magic} {symbol} ticket={pos.ticket} "
+                    f"@{float(pos.price_open):.5f}"
+                )
+            return
+
+        if pending is None or pending.status != "PENDING":
+            return
+
+        if pending.ticket is None:
+            return
+
+        orders = self.terminal.orders_get(symbol=symbol) or []
+        if any(o.ticket == pending.ticket and o.magic == self.magic for o in orders):
+            return
+
+        self._pending[symbol] = None
+        if self._verbose:
+            print(f"[LIMIT] magic={self.magic} {symbol} ticket={pending.ticket} cancelada/expirada")
 
     def _try_fill_pending(self, symbol: str, high: float, low: float, bar_time: int) -> None:
         pending = self._pending.get(symbol)
@@ -296,6 +337,8 @@ class SMCEngine:
                 return
             if self._pending.get(symbol) is not None:
                 return
+            if self._is_live() and count_bot_orders(self.terminal, self.magic) > 0:
+                return
             self._place_pending(symbol, result.context)
 
     def _modify_sl(self, symbol: str, new_sl: float) -> None:
@@ -312,6 +355,43 @@ class SMCEngine:
             )
 
     def _place_pending(self, symbol: str, ctx: TradeContext) -> None:
+        if self._is_live():
+            sl_dist = abs(ctx.entry - ctx.sl)
+            volume = calc_volume(self.terminal, symbol, sl_dist, self.risk_percent)
+            slippage = self.pair.slippage if self.pair else config.SLIPPAGE
+            ticket = send_pending_limit(
+                self.terminal,
+                magic=self.magic,
+                direction=ctx.direction,
+                volume=volume,
+                entry=ctx.entry,
+                symbol=symbol,
+                sl=ctx.sl,
+                tp=ctx.tp,
+                comment="SMC limit",
+                slippage=slippage,
+            )
+            if ticket is None:
+                print(
+                    f"[ERRO] magic={self.magic} {ctx.direction.upper()} {symbol} "
+                    f"@{ctx.entry:.5f}: {self.terminal.last_error()}"
+                )
+                return
+
+            self._pending[symbol] = PendingOrder(
+                direction=ctx.direction,
+                entry=ctx.entry,
+                sl=ctx.sl,
+                tp=ctx.tp,
+                ticket=ticket,
+            )
+            print(
+                f"[LIMIT] magic={self.magic} {ctx.direction.upper()} {symbol} "
+                f"vol={volume} @{ctx.entry:.5f} sl={ctx.sl:.5f} tp={ctx.tp:.5f} "
+                f"ticket={ticket} sweep={ctx.sweep.value}"
+            )
+            return
+
         self._pending[symbol] = PendingOrder(
             direction=ctx.direction,
             entry=ctx.entry,

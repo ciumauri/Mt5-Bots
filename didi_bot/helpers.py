@@ -3,8 +3,9 @@ from strategytester5.MQL5.functions import PeriodSeconds
 
 
 def get_rates(terminal, symbol: str, timeframe: int, count: int) -> pd.DataFrame | None:
-    rates = terminal.copy_rates_from_pos(symbol, timeframe, 0, count)
-    if rates is None or len(rates) < count:
+    """Velas fechadas — pos=0 no MT5 e a vela em formacao."""
+    rates = terminal.copy_rates_from_pos(symbol, timeframe, 1, count)
+    if rates is None or len(rates) < min(count, 2):
         return None
     return pd.DataFrame(rates)
 

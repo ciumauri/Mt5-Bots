@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from orb_bot import config
-from orb_bot.helpers import get_rates, minutes_of_day
+from orb_bot.helpers import bar_datetime, get_rates, minutes_of_day
 
 
 @dataclass
@@ -60,7 +60,7 @@ class ORBStrategy:
         self._last_bar[symbol] = bar_time
 
         row = df.iloc[-1]
-        dt = datetime.fromtimestamp(bar_time, tz=timezone.utc).replace(tzinfo=None)
+        dt = bar_datetime(int(row["time"]))
         if dt.weekday() >= 5:
             return None
 
@@ -68,7 +68,9 @@ class ORBStrategy:
         state = self._state(symbol)
 
         if not state.box_ready:
-            self._build_box(state, dt, row, df)
+            self._try_recover_box(state, symbol, dt, df)
+        if not state.box_ready:
+            self._build_box(state, dt, row, df, symbol)
             return None
 
         bar_min = minutes_of_day(dt.hour, dt.minute)
@@ -97,7 +99,82 @@ class ORBStrategy:
 
         return self._market_signal(symbol, state, row, df)
 
-    def _build_box(self, state: DayState, dt: datetime, row, df) -> None:
+    def _try_recover_box(self, state: DayState, symbol: str, dt: datetime, df) -> None:
+        """Reconstrói caixote do histórico se o live subiu depois das 16:45."""
+        bar_min = minutes_of_day(dt.hour, dt.minute)
+        box_start = minutes_of_day(config.BOX_OPEN_HOUR, config.BOX_OPEN_MINUTE)
+        if bar_min < box_start + config.RANGE_MINUTES:
+            return
+
+        hist = get_rates(self.terminal, symbol, config.TIMEFRAME, 96)
+        if hist is None:
+            return
+
+        box_row = None
+        for i in range(len(hist)):
+            row_i = hist.iloc[i]
+            bdt = bar_datetime(int(row_i["time"]))
+            if bdt.date() != dt.date():
+                continue
+            bm = minutes_of_day(bdt.hour, bdt.minute)
+            if config.RANGE_MINUTES == 15 and bm == box_start:
+                box_row = row_i
+                break
+            if config.RANGE_MINUTES == 30 and bm in (box_start, box_start + 15):
+                state.box_bars.append(row_i)
+                if bm == box_start + 15:
+                    state.box_high = max(float(r["high"]) for r in state.box_bars)
+                    state.box_low = min(float(r["low"]) for r in state.box_bars)
+                    state.box_mid = (state.box_high + state.box_low) / 2.0
+                    state.box_ready = True
+                    state.entry_start_min = box_start + 30
+                    box_row = row_i
+                    break
+
+        if config.RANGE_MINUTES == 15 and box_row is not None:
+            state.box_high = float(box_row["high"])
+            state.box_low = float(box_row["low"])
+            state.box_mid = (state.box_high + state.box_low) / 2.0
+            state.box_ready = True
+            state.entry_start_min = box_start + 15
+
+        if not state.box_ready:
+            return
+
+        if config.USE_VOLUME_FILTER and box_row is not None:
+            idx = hist.index.get_loc(box_row.name)
+            slice_df = hist.iloc[: idx + 1]
+            if not self._volume_ok_at(slice_df, box_row):
+                state.traded = True
+                print(f"[ORB] Caixote {state.session_date} {symbol} recuperado — volume baixo, dia pulado")
+                return
+
+        print(
+            f"[ORB] Caixote {state.session_date} {symbol} recuperado do historico "
+            f"hi={state.box_high:.2f} lo={state.box_low:.2f}"
+        )
+
+        deadline = minutes_of_day(config.ENTRY_DEADLINE_HOUR, config.ENTRY_DEADLINE_MINUTE)
+        for i in range(len(hist)):
+            row_i = hist.iloc[i]
+            bdt = bar_datetime(int(row_i["time"]))
+            if bdt.date() != dt.date():
+                continue
+            bm = minutes_of_day(bdt.hour, bdt.minute)
+            if bm < state.entry_start_min or bm > deadline:
+                continue
+            if int(row_i["time"]) >= int(df["time"].iloc[-1]):
+                break
+            close = float(row_i["close"])
+            if close > state.box_high or close < state.box_low:
+                idx = hist.index.get_loc(row_i.name)
+                if not self._volume_ok_at(hist.iloc[: idx + 1], row_i):
+                    continue
+                state.traded = True
+                print(f"[ORB] Rompimento {bdt:%H:%M} perdido (live offline) — dia encerrado")
+                return
+
+    def _build_box(self, state: DayState, dt: datetime, row, df, symbol: str) -> None:
         bar_min = minutes_of_day(dt.hour, dt.minute)
         box_start = minutes_of_day(config.BOX_OPEN_HOUR, config.BOX_OPEN_MINUTE)
 
@@ -111,6 +188,12 @@ class ORBStrategy:
             state.entry_start_min = box_start + 15
             if config.USE_VOLUME_FILTER and not self._volume_ok_at(df, row):
                 state.traded = True
+            else:
+                print(
+                    f"[ORB] Caixote {state.session_date} {symbol} "
+                    f"hi={state.box_high:.2f} lo={state.box_low:.2f} "
+                    f"entrada a partir de {state.entry_start_min // 60:02d}:{state.entry_start_min % 60:02d}"
+                )
             return
 
         if config.RANGE_MINUTES == 30:

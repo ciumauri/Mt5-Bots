@@ -1,7 +1,6 @@
-from datetime import datetime, timezone
-
 from strategytester5.trade_classes.Trade import CTrade
 
+from mt5_connect import server_now
 from orb_bot import config
 from orb_bot.helpers import (
     calc_volume,
@@ -65,7 +64,7 @@ class ORBEngine:
                 self._cancel_orders(symbol)
 
     def _eod_flatten(self, symbol: str) -> None:
-        now = datetime.fromtimestamp(self.terminal.current_time(), tz=timezone.utc).replace(tzinfo=None)
+        now = server_now(self.terminal, self.symbols)
         if now.weekday() >= 5:
             return
 
