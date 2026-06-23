@@ -150,6 +150,13 @@ def _log_level(quiet: bool) -> int:
     return logging.WARNING if quiet else logging.INFO
 
 
+def _validate_after(tester, kind: str, symbol: str, year: str, quiet: bool) -> None:
+    from portfolio.validate_runner import validate_tester
+
+    slug = f"{kind}_{symbol.lower()}_{year or 'full'}"
+    validate_tester(tester, slug, export_csv=True, print_report=not quiet)
+
+
 def _run_didi(
     symbol: str,
     profile: str,
@@ -176,6 +183,7 @@ def _run_didi(
         print(f"\n=== Didi | {symbol} | {start} -> {end} ===\n")
     tester.run(engine.tick)
     row = _stats_row(bot_name, symbol, tester, year=year)
+    _validate_after(tester, "didi", symbol, year, quiet)
     mt5.shutdown()
     return row
 
@@ -206,6 +214,7 @@ def _run_breakout(
         print(f"\n=== Breakout | {symbol} | {start} -> {end} ===\n")
     tester.run(engine.tick)
     row = _stats_row(bot_name, symbol, tester, year=year)
+    _validate_after(tester, "breakout", symbol, year, quiet)
     mt5.shutdown()
     return row
 
@@ -236,6 +245,7 @@ def _run_orb(
         print(f"\n=== ORB | {symbol} | {start} -> {end} ===\n")
     tester.run(engine.tick)
     row = _stats_row(bot_name, symbol, tester, year=year)
+    _validate_after(tester, "orb", symbol, year, quiet)
     mt5.shutdown()
     return row
 
@@ -380,7 +390,11 @@ def main() -> None:
 
     results = _run_all(args, start, end)
     _print_summary(results)
-    print("\nRelatorios HTML em Reports/")
+
+    from portfolio.validate_runner import run_correlation_matrix
+
+    run_correlation_matrix()
+    print("\nRelatorios HTML em Reports/ | CSVs em ValidationExports/")
 
 
 if __name__ == "__main__":

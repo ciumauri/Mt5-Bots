@@ -128,6 +128,11 @@ def main() -> None:
         f"WR={wr:.1f}% DD={stats.balance_drawdown_relative:.2f}% "
         f"RR_medio={rr:.2f} tempo={elapsed:.1f}s"
     )
+
+    from portfolio.validate_runner import validate_tester
+
+    validate_tester(tester, f"smc_{profile_name}_{period}")
+
     mt5.shutdown()
 
 
