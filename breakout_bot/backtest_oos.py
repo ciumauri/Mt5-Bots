@@ -59,6 +59,11 @@ def main() -> None:
     engine = BreakoutEngine(tester.simulated_mt5, symbols=[symbol])
     print(f"Breakout WF | {key} | {symbol} | {start} -> {end}\n")
     tester.run(engine.tick)
+
+    from portfolio.validate_runner import validate_tester
+
+    validate_tester(tester, f"breakout_{symbol.lower()}_{key}")
+
     mt5.shutdown()
 
 
