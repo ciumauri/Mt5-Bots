@@ -14,8 +14,10 @@ class PortfolioCorrelationAnalyzer:
         self.output_folder = Path(output_folder)
         self.master_df = pd.DataFrame()
 
-    def carregar_retornos_estrategias(self) -> bool:
-        all_files = sorted(glob.glob(str(self.output_folder / "*.csv")))
+    def carregar_retornos_estrategias(self, pattern: str = "*_is2025.csv") -> bool:
+        all_files = sorted(glob.glob(str(self.output_folder / pattern)))
+        if not all_files:
+            all_files = sorted(glob.glob(str(self.output_folder / "*.csv")))
         if not all_files:
             print(f"Nenhum CSV em {self.output_folder}")
             return False

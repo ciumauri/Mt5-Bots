@@ -24,6 +24,7 @@ def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Governanca DQ Cap.10 — tiers de promocao")
     p.add_argument("--sync-journal", action="store_true", help="Sync MT5 -> forward_journal.csv")
     p.add_argument("--grids", action="store_true", help="Roda grid_registry --list")
+    p.add_argument("--stress-bps", type=float, default=None, help="Stress microestrutura (bps/trade)")
     p.add_argument("--validation-dir", default="ValidationExports")
     return p.parse_args()
 
@@ -98,6 +99,34 @@ def main() -> None:
     )
     _print_tiers(promotions)
     _print_forward_summary()
+
+    from portfolio.forward_adherence import evaluate_adherence, print_adherence
+
+    adherence = evaluate_adherence(
+        validation_dir=val_dir,
+        journal_path=ROOT / "Reports" / "forward_journal.csv",
+    )
+    print_adherence(adherence)
+
+    from portfolio.portfolio_fit import evaluate_portfolio_fit, print_portfolio_fit
+
+    fit = evaluate_portfolio_fit(
+        validation_dir=val_dir,
+        journal_path=ROOT / "Reports" / "forward_journal.csv",
+    )
+    print_portfolio_fit(fit)
+
+    if args.stress_bps is not None:
+        from portfolio.microstructure_stress import print_stress, stress_slug
+        from portfolio.promotion_criteria import FLEET
+
+        stress_results = [
+            r
+            for slug in FLEET
+            if (r := stress_slug(val_dir, slug, slippage_bps=args.stress_bps))
+        ]
+        if stress_results:
+            print_stress(stress_results, args.stress_bps)
 
 
 if __name__ == "__main__":

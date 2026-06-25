@@ -10,6 +10,7 @@ XMGlobal-MT5 9/
 Logs/
 Reports/
 TradingHistory/
+ValidationExports/
 
 # Credenciais locais
 .env
