@@ -1,0 +1,87 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+<Layout>
+  <h1 class="mb-6 text-2xl font-bold">Contas MT5</h1>
+  <div class="mb-8 card">
+    <h2 class="mb-4 font-semibold">Conectar via MetaApi</h2>
+    <p class="mb-4 text-sm text-gray-400">
+      1. Crie uma conta no <a href="https://app.metaapi.cloud" class="text-dq-accent underline" target="_blank">MetaApi</a><br />
+      2. Conecte seu MT5 (demo ou real) e copie o Account ID<br />
+      3. Registre abaixo e ative a conta no painel
+    </p>
+    <form id="account-form" class="grid gap-4 md:grid-cols-2">
+      <input type="number" id="num_conta" placeholder="Número da conta" class="input" required />
+      <input type="text" id="corretora" placeholder="Corretora (ex: XM)" class="input" required />
+      <input type="text" id="broker_server" placeholder="Servidor (ex: XMGlobal-MT5 9)" class="input" required />
+      <select id="tipo_conta" class="input">
+        <option value="demo">Demo</option>
+        <option value="real">Real</option>
+      </select>
+      <input type="text" id="metaapi_id" placeholder="MetaApi Account ID" class="input md:col-span-2" />
+      <button type="submit" class="btn-primary md:col-span-2">Registrar conta</button>
+    </form>
+    <p id="msg" class="mt-2 text-sm hidden"></p>
+  </div>
+  <div id="accounts-list" class="space-y-4"></div>
+</Layout>
+
+<script>
+  import { apiFetch } from "../lib/api";
+
+  if (!localStorage.getItem("access_token")) window.location.href = "/login";
+
+  async function loadAccounts() {
+    const accounts = await apiFetch("/accounts");
+    const el = document.getElementById("accounts-list")!;
+    el.innerHTML = accounts.map((a: any) => `
+      <div class="card flex items-center justify-between">
+        <div>
+          <p class="font-semibold">${a.num_conta} @ ${a.corretora}</p>
+          <p class="text-sm text-gray-400">${a.tipo_conta} | MetaApi: ${a.metaapi_account_id || "pendente"} | ${a.connection_status}</p>
+        </div>
+        <label class="flex items-center gap-2">
+          <span class="text-sm">Ativa</span>
+          <input type="checkbox" data-id="${a.id}" ${a.is_active ? "checked" : ""} class="h-4 w-4" />
+        </label>
+      </div>
+    `).join("") || "<p class='text-gray-500'>Nenhuma conta registrada</p>";
+
+    el.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+      cb.addEventListener("change", async (e) => {
+        const id = (e.target as HTMLInputElement).dataset.id;
+        await apiFetch(`/accounts/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_active: (e.target as HTMLInputElement).checked }),
+        });
+      });
+    });
+  }
+
+  document.getElementById("account-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById("msg")!;
+    try {
+      await apiFetch("/accounts", {
+        method: "POST",
+        body: JSON.stringify({
+          num_conta: parseInt((document.getElementById("num_conta") as HTMLInputElement).value),
+          corretora: (document.getElementById("corretora") as HTMLInputElement).value,
+          broker_server: (document.getElementById("broker_server") as HTMLInputElement).value,
+          tipo_conta: (document.getElementById("tipo_conta") as HTMLSelectElement).value,
+          metaapi_account_id: (document.getElementById("metaapi_id") as HTMLInputElement).value || null,
+        }),
+      });
+      msg.textContent = "Conta registrada!";
+      msg.className = "mt-2 text-sm text-dq-green";
+      msg.classList.remove("hidden");
+      loadAccounts();
+    } catch (err: any) {
+      msg.textContent = err.message;
+      msg.className = "mt-2 text-sm text-dq-red";
+      msg.classList.remove("hidden");
+    }
+  });
+
+  loadAccounts();
+</script>

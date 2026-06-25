@@ -1,0 +1,32 @@
+---
+import "../styles/global.css";
+const title = "MT5 Bots SaaS";
+---
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <nav class="border-b border-gray-800 bg-dq-card/50 px-6 py-4">
+      <div class="mx-auto flex max-w-6xl items-center justify-between">
+        <a href="/" class="text-lg font-bold text-dq-accent">DQ Sniper Portfolio</a>
+        <div class="flex gap-4 text-sm">
+          <a href="/dashboard" class="hover:text-dq-accent">Dashboard</a>
+          <a href="/accounts" class="hover:text-dq-accent">Contas</a>
+          <a href="/bots" class="hover:text-dq-accent">Bots</a>
+          <a href="/terms" class="hover:text-gray-400">Termos</a>
+          <a href="/login" class="hover:text-dq-accent">Login</a>
+        </div>
+      </div>
+    </nav>
+    <main class="mx-auto max-w-6xl px-6 py-10">
+      <slot />
+    </main>
+    <footer class="border-t border-gray-800 py-6 text-center text-xs text-gray-500">
+      Software de automação — não constitui gestão de carteira. Retornos passados não garantem resultados futuros.
+    </footer>
+  </body>
+</html>

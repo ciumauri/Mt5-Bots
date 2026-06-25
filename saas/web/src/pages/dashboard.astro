@@ -1,0 +1,84 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+<Layout>
+  <h1 class="mb-6 text-2xl font-bold">Dashboard</h1>
+  <div id="loading" class="text-gray-400">Carregando...</div>
+  <div id="content" class="hidden space-y-6">
+    <div class="grid gap-4 md:grid-cols-3">
+      <div class="card">
+        <p class="text-sm text-gray-400">Assinatura</p>
+        <p id="sub-status" class="text-xl font-semibold">—</p>
+      </div>
+      <div class="card">
+        <p class="text-sm text-gray-400">Plano</p>
+        <p id="sub-plan" class="text-xl font-semibold">—</p>
+      </div>
+      <div class="card">
+        <p class="text-sm text-gray-400">PnL acumulado</p>
+        <p id="pnl-total" class="text-xl font-semibold">—</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2 class="mb-4 font-semibold">Trades recentes</h2>
+      <table class="w-full text-left text-sm">
+        <thead class="text-gray-400">
+          <tr>
+            <th class="pb-2">Data</th>
+            <th>Bot</th>
+            <th>Ativo</th>
+            <th>PnL</th>
+            <th>Saída</th>
+          </tr>
+        </thead>
+        <tbody id="trades-body"></tbody>
+      </table>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { apiFetch } from "../lib/api";
+
+  async function load() {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      window.location.href = "/login";
+      return;
+    }
+    try {
+      const sub = await apiFetch("/me/subscription");
+      document.getElementById("sub-status")!.textContent = sub.status_assinatura;
+      document.getElementById("sub-plan")!.textContent = sub.plano?.nome || sub.plano_id || "—";
+
+      const accounts = await apiFetch("/accounts");
+      let allTrades: any[] = [];
+      for (const acc of accounts) {
+        const trades = await apiFetch(`/accounts/${acc.id}/trades?limit=50`);
+        allTrades = allTrades.concat(trades);
+      }
+      allTrades.sort((a, b) => new Date(b.tempo_fechamento).getTime() - new Date(a.tempo_fechamento).getTime());
+      const pnl = allTrades.reduce((s, t) => s + t.pnl_financeiro, 0);
+      const pnlEl = document.getElementById("pnl-total")!;
+      pnlEl.textContent = `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`;
+      pnlEl.className = `text-xl font-semibold ${pnl >= 0 ? "text-dq-green" : "text-dq-red"}`;
+
+      const tbody = document.getElementById("trades-body")!;
+      tbody.innerHTML = allTrades.slice(0, 20).map((t) => `
+        <tr class="border-t border-gray-800">
+          <td class="py-2">${new Date(t.tempo_fechamento).toLocaleString("pt-BR")}</td>
+          <td>${t.bot_slug}</td>
+          <td>${t.ativo}</td>
+          <td class="${t.pnl_financeiro >= 0 ? "text-dq-green" : "text-dq-red"}">${t.pnl_financeiro >= 0 ? "+" : ""}$${t.pnl_financeiro.toFixed(2)}</td>
+          <td>${t.exit_type}</td>
+        </tr>
+      `).join("") || "<tr><td colspan='5' class='py-4 text-gray-500'>Nenhum trade ainda</td></tr>";
+
+      document.getElementById("loading")!.classList.add("hidden");
+      document.getElementById("content")!.classList.remove("hidden");
+    } catch (e: any) {
+      document.getElementById("loading")!.textContent = e.message || "Erro ao carregar";
+    }
+  }
+  load();
+</script>

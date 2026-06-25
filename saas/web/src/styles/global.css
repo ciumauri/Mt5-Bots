@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-dq-bg text-gray-100 antialiased;
+}
+
+.card {
+  @apply rounded-xl border border-gray-800 bg-dq-card p-6 shadow-lg;
+}
+
+.btn {
+  @apply rounded-lg px-4 py-2 font-medium transition;
+}
+
+.btn-primary {
+  @apply btn bg-dq-accent text-white hover:bg-blue-600;
+}
+
+.btn-ghost {
+  @apply btn border border-gray-700 hover:bg-gray-800;
+}
+
+.input {
+  @apply w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm focus:border-dq-accent focus:outline-none;
+}

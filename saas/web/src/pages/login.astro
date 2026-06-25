@@ -1,0 +1,50 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+<Layout>
+  <div class="mx-auto max-w-md card">
+    <h1 class="mb-6 text-2xl font-bold">Login</h1>
+    <form id="login-form" class="space-y-4">
+      <div>
+        <label class="mb-1 block text-sm text-gray-400">E-mail</label>
+        <input type="email" id="email" class="input" required />
+      </div>
+      <div>
+        <label class="mb-1 block text-sm text-gray-400">Senha</label>
+        <input type="password" id="password" class="input" required />
+      </div>
+      <button type="submit" class="btn-primary w-full">Entrar</button>
+      <p id="error" class="text-sm text-dq-red hidden"></p>
+    </form>
+  </div>
+</Layout>
+
+<script>
+  import { supabase } from "../lib/api";
+
+  const form = document.getElementById("login-form");
+  const errorEl = document.getElementById("error");
+
+  function showError(message: string) {
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.classList.remove("hidden");
+  }
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!supabase) {
+      showError("Configure PUBLIC_SUPABASE_URL e PUBLIC_SUPABASE_ANON_KEY");
+      return;
+    }
+    const email = (document.getElementById("email") as HTMLInputElement).value;
+    const password = (document.getElementById("password") as HTMLInputElement).value;
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      showError(error.message);
+      return;
+    }
+    localStorage.setItem("access_token", data.session.access_token);
+    window.location.href = "/dashboard";
+  });
+</script>
