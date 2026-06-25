@@ -159,6 +159,26 @@ def _preflight(slots: list[SniperSlot]) -> None:
         print()
 
 
+def _print_dq_tiers() -> None:
+    root = Path(__file__).resolve().parent
+    try:
+        from portfolio.promotion_criteria import evaluate_fleet
+
+        promos = evaluate_fleet(
+            validation_dir=root / "ValidationExports",
+            journal_path=root / "Reports" / "forward_journal.csv",
+        )
+    except Exception as exc:
+        print(f"[DQ] Tiers Cap.10 indisponiveis: {exc}")
+        return
+
+    print("--- Governanca DQ (Cap.10) ---")
+    for p in promos:
+        fwd = f" | fwd {p.forward_trades}t {p.forward_net:+.0f}" if p.forward_trades else ""
+        print(f"  {p.slug:<16} {p.tier:<8} {p.risk_pct:.1f}%{fwd}")
+    print()
+
+
 def _engine_slots(slots: list[SniperSlot]) -> list[EngineSlot]:
     return [
         EngineSlot(
@@ -180,6 +200,7 @@ def main() -> None:
     _preflight(slots)
 
     if args.check:
+        _print_dq_tiers()
         print("[CHECK] Portfólio validado. Nenhuma ordem enviada.")
         mt5.shutdown()
         return
@@ -245,6 +266,13 @@ def main() -> None:
     except KeyboardInterrupt:
         print(f"\n[{datetime.now(timezone.utc).strftime('%H:%M:%S')} UTC] Encerrando...")
     finally:
+        try:
+            from portfolio.forward_journal import sync_journal
+
+            sync_journal(30)
+            print("[JOURNAL] Forward sync -> Reports/forward_journal.csv")
+        except Exception as exc:
+            print(f"[JOURNAL] Sync ignorado: {exc}")
         mt5.shutdown()
 
 
