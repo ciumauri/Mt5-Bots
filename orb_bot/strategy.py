@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from orb_bot import config
-from orb_bot.helpers import bar_datetime, get_rates, minutes_of_day
+from orb_bot.helpers import bar_datetime, get_rates, macro_trend, minutes_of_day
 
 
 @dataclass
@@ -237,16 +237,38 @@ class ORBStrategy:
             tp = entry - risk * config.PAYOFF_RR
         return sl, tp
 
+    def _macro_allows(self, symbol: str, direction: str, bar_time: int) -> bool:
+        if not getattr(config, "USE_MACRO_TREND_FILTER", False):
+            return True
+        trend = macro_trend(self.terminal, symbol, as_of=bar_datetime(bar_time))
+        span = getattr(config, "MACRO_TREND_EMA_SPAN", 21)
+        if direction == "sell" and trend == "BULLISH":
+            print(
+                f"[ORB FILTRO] SELL bloqueado — H1 BULLISH (EMA{span}) "
+                f"contra rompimento de baixa"
+            )
+            return False
+        if direction == "buy" and trend == "BEARISH":
+            print(
+                f"[ORB FILTRO] BUY bloqueado — H1 BEARISH (EMA{span}) "
+                f"contra rompimento de alta"
+            )
+            return False
+        return True
+
     def _market_signal(self, symbol: str, state: DayState, row, df) -> Signal | None:
         if not self._volume_ok_at(df, row):
             return None
 
         close = float(row["close"])
+        bar_time = int(row["time"])
         tick = self.terminal.symbol_info_tick(symbol)
         if tick is None:
             return None
 
         if close > state.box_high:
+            if not self._macro_allows(symbol, "buy", bar_time):
+                return None
             entry = float(tick.ask)
             sl, tp = self._sl_tp("buy", entry, state)
             state.traded = True
@@ -263,6 +285,8 @@ class ORBStrategy:
             )
 
         if close < state.box_low:
+            if not self._macro_allows(symbol, "sell", bar_time):
+                return None
             entry = float(tick.bid)
             sl, tp = self._sl_tp("sell", entry, state)
             state.traded = True

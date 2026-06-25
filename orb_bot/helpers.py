@@ -103,3 +103,37 @@ def ensure_symbol(terminal, symbol: str) -> bool:
 
 def minutes_of_day(hour: int, minute: int) -> int:
     return hour * 60 + minute
+
+
+def macro_trend(terminal, symbol: str, *, as_of: datetime | None = None) -> str:
+    """Tendencia macro via EMA no timeframe configurado. BULLISH | BEARISH | NEUTRAL."""
+    from orb_bot import config
+
+    if not getattr(config, "USE_MACRO_TREND_FILTER", False):
+        return "NEUTRAL"
+
+    span = int(getattr(config, "MACRO_TREND_EMA_SPAN", 21))
+    count = int(getattr(config, "MACRO_TREND_BARS", 50))
+    tf = getattr(config, "MACRO_TREND_TIMEFRAME", None)
+    if tf is None:
+        return "NEUTRAL"
+
+    need = max(count, span + 5)
+    if as_of is not None:
+        rates = terminal.copy_rates_from(symbol, tf, as_of, need)
+        if rates is None or len(rates) < span:
+            return "NEUTRAL"
+        df = pd.DataFrame(rates)
+    else:
+        df = get_rates(terminal, symbol, tf, need)
+        if df is None or len(df) < span:
+            return "NEUTRAL"
+
+    ema = df["close"].ewm(span=span, adjust=False).mean()
+    price = float(df["close"].iloc[-1])
+    ema_val = float(ema.iloc[-1])
+    if price > ema_val:
+        return "BULLISH"
+    if price < ema_val:
+        return "BEARISH"
+    return "NEUTRAL"

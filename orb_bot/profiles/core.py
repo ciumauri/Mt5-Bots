@@ -23,6 +23,12 @@ EOD_MINUTE = 0
 VOLUME_LOOKBACK = 10
 NARROW_BOX_POINTS = 80.0
 
+# Filtro de contexto macro (off no locked; ativar em perfil exploratorio)
+USE_MACRO_TREND_FILTER = False
+MACRO_TREND_TIMEFRAME = mt5.TIMEFRAME_H1
+MACRO_TREND_EMA_SPAN = 21
+MACRO_TREND_BARS = 50
+
 BACKTEST_RANGE = {
     "timeframe": "M15",
     "start_date": "01.01.2025",

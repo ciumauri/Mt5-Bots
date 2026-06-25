@@ -7,7 +7,7 @@ Bots:
   Didi v1.4 H1  EURUSD  magic 90002  1%
   Didi v1.4 H1  AUDUSD  magic 90003  1%
   Breakout H1     GOLD    magic 90004  1%
-  ORB M15         US30    magic 90005  1%
+  ORB M15         US30    magic 90005  1%  (trend H1 EMA21)
   SMC Sniper M15  USDJPY  magic 90011  0.5%  (hibrido)
 """
 
@@ -75,7 +75,6 @@ def _parse_args() -> argparse.Namespace:
 def _load_portfolio() -> list[SniperSlot]:
     apply_didi(load_didi("v14_strict_core"))
     apply_breakout(load_breakout("gold_locked"))
-    apply_orb(load_orb("us30_locked"))
 
     slots: list[SniperSlot] = []
     for kind, profile_name, risk in portfolio.SNIPERS:
@@ -143,7 +142,7 @@ def _preflight(slots: list[SniperSlot]) -> None:
 
     print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
     print(
-        "Didi: BE+trailing | Breakout GOLD: W18 S3 | ORB US30: NY R15 | "
+        "Didi: BE+trailing | Breakout GOLD: W18 S3 | ORB US30: NY R15 + EMA21 H1 | "
         "SMC USDJPY: hybrid trailing"
     )
     if getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", False):

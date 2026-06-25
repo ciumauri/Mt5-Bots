@@ -47,12 +47,25 @@ _PERIODS = {
 def main() -> None:
     from strategytester5.tester import StrategyTester
 
-    key = (sys.argv[1] if len(sys.argv) > 1 else os.getenv("ORB_WF", "oos2026")).lower()
+    profile_name = "us30_baseline"
+    for i, a in enumerate(sys.argv[1:], start=1):
+        if a.startswith("--profile="):
+            profile_name = a.split("=", 1)[1]
+        elif a == "--profile" and i + 1 < len(sys.argv):
+            profile_name = sys.argv[i + 1]
+
+    key = os.getenv("ORB_WF", "oos2026").lower()
+    for a in sys.argv[1:]:
+        al = a.lower()
+        if al in _PERIODS:
+            key = al
+            break
     if key not in _PERIODS:
         raise SystemExit(f"Periodo invalido. Use: {', '.join(_PERIODS)}")
 
-    apply(load("us30_baseline"))
+    apply(load(profile_name))
     bot_name, start, end = _PERIODS[key]
+    bot_name = bot_name.replace("baseline", profile_name)
 
     tester_config = {
         "bot_name": bot_name,
@@ -74,8 +87,9 @@ def main() -> None:
     engine = ORBEngine(tester.simulated_mt5, symbols=[SYMBOL])
 
     print(
-        f"ORB baseline | {key} | R={config.RANGE_MINUTES}m {config.ENTRY_TYPE} "
-        f"RR={config.PAYOFF_RR} vol={config.USE_VOLUME_FILTER} | {start} -> {end}\n"
+        f"ORB {profile_name} | {key} | R={config.RANGE_MINUTES}m {config.ENTRY_TYPE} "
+        f"RR={config.PAYOFF_RR} vol={config.USE_VOLUME_FILTER} "
+        f"trend={getattr(config, 'USE_MACRO_TREND_FILTER', False)} | {start} -> {end}\n"
     )
     stats = tester.run(engine.tick)
     wr = stats.profit_trades / stats.total_trades * 100 if stats.total_trades else 0.0
@@ -86,7 +100,7 @@ def main() -> None:
 
     from portfolio.validate_runner import validate_tester
 
-    validate_tester(tester, f"orb_us30_{key}")
+    validate_tester(tester, f"orb_us30_{profile_name}_{key}")
 
     mt5.shutdown()
 
