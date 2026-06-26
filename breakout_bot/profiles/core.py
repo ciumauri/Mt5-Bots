@@ -11,6 +11,12 @@ MAX_TOTAL_POSITIONS = 1
 SLIPPAGE = 100
 POLL_SECONDS = 5
 
+# Filtros de volatilidade (lab grid_volatility.py)
+VOL_SPIKE_MIN = 1.0
+ATR_PERIOD = 14
+ATR_CEILING_RATIO = None
+MIN_RANGE_ATR_MULT = 0.0
+
 BACKTEST_RANGE = {
     "timeframe": "H1",
     "start_date": "01.01.2025",

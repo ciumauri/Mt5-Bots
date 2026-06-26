@@ -177,6 +177,33 @@ class SMCSniperStrategy:
             return None
         return atr_d1_atual / atr_historico_mediano
 
+    def _d1_vol_allows(
+        self,
+        atr_d1_atual: float | None,
+        atr_historico_mediano: float | None,
+        day_range: float | None = None,
+    ) -> bool:
+        """Bloqueia entrada quando ATR D1 está em regime de pânico (ratio >= limiar)."""
+        if bool(getattr(self.p, "USE_INTRADAY_PANIC_BLOCK", False)):
+            if (
+                day_range is not None
+                and atr_d1_atual is not None
+                and atr_d1_atual > 0
+            ):
+                mult = float(getattr(self.p, "INTRADAY_RANGE_ATR_MULT", 1.0))
+                if day_range >= atr_d1_atual * mult:
+                    return False
+
+        if not bool(getattr(self.p, "USE_D1_VOL_ENTRY_BLOCK", False)):
+            return True
+
+        ratio = self._atr_ratio(atr_d1_atual, atr_historico_mediano)
+        if ratio is None:
+            return True
+
+        threshold = float(getattr(self.p, "ATR_THRESHOLD_ENTRY_BLOCK", 1.0))
+        return ratio < threshold
+
     def _should_apply_structural_trailing(
         self,
         atr_d1_atual: float | None,
@@ -318,6 +345,7 @@ class SMCSniperStrategy:
         ordem_ativa: OrderSnapshot | None = None,
         atr_d1_atual: float | None = None,
         atr_historico_mediano: float | None = None,
+        day_range: float | None = None,
     ) -> StrategyResult:
         """Processa um candle M15 fechado contra o estado atual."""
         if len(candles_m15) < 3:
@@ -432,6 +460,10 @@ class SMCSniperStrategy:
             if ctx is None:
                 self.reset_ciclo("FVG_INCOERENTE_COM_SWEEP")
                 return StrategyResult(action="SKIP", state=self.state, comment="FVG_INCOERENTE_COM_SWEEP")
+
+            if not self._d1_vol_allows(atr_d1_atual, atr_historico_mediano, day_range):
+                self.reset_ciclo("D1_VOL_PANICO")
+                return StrategyResult(action="SKIP", state=self.state, comment="D1_VOL_PANICO")
 
             self._memory.context = ctx
             self.state = BotState.PENDING

@@ -32,7 +32,10 @@ MAGIC_MAP: dict[int, tuple[str, str]] = {
     90003: ("didi", "AUDUSD"),
     90004: ("breakout", "GOLD"),
     90005: ("orb", "US30Cash"),
+    90008: ("cycles", "GOLD"),
+    90009: ("cycles", "GOLD"),
     90011: ("smc", "USDJPY"),
+    90012: ("smc_lab", "USDJPY"),
     PROBE_MAGIC: ("probe", "TEST"),
 }
 

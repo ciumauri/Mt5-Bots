@@ -21,3 +21,4 @@ saas/.venv/
 saas/*.egg-info/
 saas/web/node_modules/
 saas/web/dist/
+saas/web/.astro/

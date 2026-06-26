@@ -88,8 +88,34 @@ def _risk_base_balance(terminal) -> float:
     return config.RISK_BASE_BALANCE
 
 
+def effective_sl_for_sizing(
+    sl_distance: float,
+    *,
+    atr_d1_atual: float | None = None,
+) -> float:
+    """Piso de SL para sizing — evita lote gigante quando stop cirúrgico é minúsculo."""
+    from smc_bot import config
+
+    if sl_distance <= 0:
+        return sl_distance
+    if not bool(getattr(config, "USE_VOLATILITY_LOT_CAP", False)):
+        return sl_distance
+    if atr_d1_atual is None or atr_d1_atual <= 0:
+        return sl_distance
+
+    floor_frac = float(getattr(config, "VOLATILITY_LOT_ATR_FLOOR", 0.25))
+    floor_dist = atr_d1_atual * floor_frac
+    return max(sl_distance, floor_dist)
+
+
 def calc_volume(
-    terminal, symbol: str, sl_distance: float, risk_percent: float | None = None
+    terminal,
+    symbol: str,
+    sl_distance: float,
+    risk_percent: float | None = None,
+    *,
+    atr_d1_atual: float | None = None,
+    atr_d1_mediano: float | None = None,
 ) -> float:
     from smc_bot import config
 
@@ -101,13 +127,23 @@ def calc_volume(
     vol_max = min(info.volume_max, config.MAX_LOT)
     vol_step = info.volume_step
     pct = config.RISK_PERCENT if risk_percent is None else risk_percent
+    sizing_sl = effective_sl_for_sizing(sl_distance, atr_d1_atual=atr_d1_atual)
 
-    if not config.USE_DYNAMIC_LOT or pct <= 0 or sl_distance <= 0:
+    if not config.USE_DYNAMIC_LOT or pct <= 0 or sizing_sl <= 0:
         volume = config.MIN_LOT
     else:
         risk_money = _risk_base_balance(terminal) * (pct / 100)
-        money_per_lot = _money_per_lot_at_sl(terminal, symbol, info, sl_distance)
+        money_per_lot = _money_per_lot_at_sl(terminal, symbol, info, sizing_sl)
         volume = risk_money / money_per_lot if money_per_lot > 0 else vol_min
+
+    if bool(getattr(config, "USE_VOLATILITY_LOT_CAP", False)) and atr_d1_atual is not None:
+        atr_mediano = atr_d1_mediano
+        if atr_mediano and atr_mediano > 0:
+            ratio = atr_d1_atual / atr_mediano
+            start = float(getattr(config, "VOLATILITY_LOT_CAP_RATIO_START", 1.0))
+            if ratio > start:
+                scale = min(1.0, start / ratio)
+                vol_max = max(vol_min, vol_max * scale)
 
     volume = max(vol_min, min(vol_max, volume))
     steps = round(volume / vol_step)

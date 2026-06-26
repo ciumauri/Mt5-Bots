@@ -70,6 +70,16 @@ def format_slot_status(slot, now: datetime) -> str:
         )
         zone_hint = "NY_ativa" if in_zone else f"fora_killzone ({_smc_killzone(now)})"
         return f"{label} | SMC state={state} {zone_hint}"
+    if slot.kind == "cycles":
+        st = slot.engine.strategy._context(slot.pair.symbol).state
+        if st.ca_ready:
+            mode = "FATIADO" if st.is_fatiado else "NORMAL"
+            extra = f"CA_{mode}"
+            if st.trades_today:
+                extra += f" trades={st.trades_today}"
+        else:
+            extra = "aguardando_CA"
+        return f"{label} | Cycles {extra}"
     return label
 
 

@@ -1,8 +1,8 @@
-"""Portfólio unificado — 5 snipers locked.
+"""Portfólio unificado — snipers locked + lab forward test.
 
-Didi EURUSD (90002) + Didi AUDUSD (90003) + Breakout GOLD (90004)
-+ ORB US30 trend H1 (90005) + SMC USDJPY hybrid (90011)
-Risco: 1% nos 4 primeiros, 0.5% SMC | agregado max ~4.5% se todos stoparem no mesmo dia.
+Didi EUR/AUD (90002/3) + Breakout GOLD (90004) + ORB US30 trend H1 (90005)
++ SMC USDJPY locked (90011) + anti_panic lab (90012) + Cycles GOLD A700 (90009)
+Risco: 1% nos 4 primeiros; 0.5% SMC (baseline + lab) + Cycles (MC mitigado).
 """
 
 POLL_SECONDS = 5
@@ -18,6 +18,8 @@ SNIPERS = (
     ("didi", "eurusd_v14_strict", 1.0),
     ("didi", "audusd_v14_strict", 1.0),
     ("breakout", "gold_locked", 1.0),
-    ("orb", "us30_trend_h1", 1.0),  # lab: filtro EMA21 H1 (forward test demo)
-    ("smc", "usdjpy_locked", 0.5),
+    ("orb", "us30_trend_h1", 1.0),
+    ("smc", "usdjpy_locked", 0.5),  # baseline forward test — magic 90011
+    ("smc", "usdjpy_anti_panic", 0.5),  # lab sensor intraday — magic 90012
+    ("cycles", "gold_cycles_a700", 0.5),  # forward test lab — MC mitigado
 )

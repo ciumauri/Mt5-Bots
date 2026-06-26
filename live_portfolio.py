@@ -1,4 +1,4 @@
-"""Portfólio unificado — 5 snipers locked (demo).
+"""Portfólio unificado — snipers locked + lab forward test (demo).
 
   ./run.sh live_portfolio.py --check     # valida MT5 + perfis, nao opera
   ./run.sh live_portfolio.py           # loop live (demo + Algotrading ON)
@@ -8,7 +8,9 @@ Bots:
   Didi v1.4 H1  AUDUSD  magic 90003  1%
   Breakout H1     GOLD    magic 90004  1%
   ORB M15         US30    magic 90005  1%  (trend H1 EMA21)
-  SMC Sniper M15  USDJPY  magic 90011  0.5%  (hibrido)
+  SMC Sniper M15  USDJPY  magic 90011  0.5%  (locked baseline)
+  SMC Anti-Panic  USDJPY  magic 90012  0.5%  (lab intraday)
+  Cycles Theory   GOLD    magic 90009  0.5%  (A700 lab)
 """
 
 import argparse
@@ -31,6 +33,9 @@ from didi_bot.engine import DidiBotEngine
 from didi_bot.pair_config import PairConfig, from_profile
 from didi_bot.profiles import apply as apply_didi
 from didi_bot.profiles import load as load_didi
+from cycles_bot.engine import CyclesEngine
+from cycles_bot.profiles import apply as apply_cycles
+from cycles_bot.profiles import load as load_cycles
 from mt5_connect import connect_mt5, server_now
 from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
@@ -96,6 +101,11 @@ def _load_portfolio() -> list[SniperSlot]:
             apply_smc(profile)
             pair = from_profile(profile, risk_percent=risk)
             engine = SMCEngine(mt5, pair=pair)
+        elif kind == "cycles":
+            profile = load_cycles(profile_name)
+            apply_cycles(profile)
+            pair = from_profile(profile, risk_percent=risk)
+            engine = CyclesEngine(mt5, pair=pair)
         else:
             raise ValueError(f"kind desconhecido: {kind}")
         slots.append(SniperSlot(kind=kind, pair=pair, engine=engine))
@@ -127,7 +137,7 @@ def _preflight(slots: list[SniperSlot]) -> None:
             if not mt5.symbol_select(symbol, True):
                 raise RuntimeError(f"Nao foi possivel selecionar {symbol}: {mt5.last_error()}")
 
-    print("=== PORTFOLIO 5 SNIPERS [LOCKED] ===")
+    print("=== PORTFOLIO SNIPERS + LAB [DEMO] ===")
     print(f"Conta: {account.login} @ {account.server} [{mode}] | saldo={account.balance:.2f}")
     print(f"Poll={portfolio.POLL_SECONDS}s\n")
 
@@ -143,14 +153,16 @@ def _preflight(slots: list[SniperSlot]) -> None:
     print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
     print(
         "Didi: BE+trailing | Breakout GOLD: W18 S3 | ORB US30: NY R15 + EMA21 H1 | "
-        "SMC USDJPY: hybrid trailing"
+        "SMC USDJPY: locked 90011 + anti_panic 90012 @0.5% | Cycles GOLD: CA/C1 A700 @0.5%"
     )
     if getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", False):
         print(
             "[INIT] Weekend guard system: ENABLED "
             "(Flatten: 21:00 XM | Resume: 22:00 XM)"
         )
-    print("ORB opera janela NY (~16:30-23:00 servidor XM). Ctrl+C para parar.")
+    print(
+        "ORB: janela NY 16:30-20:00 | Cycles: CA 01:00-02:00 XM (4×M15). Ctrl+C para parar."
+    )
     hb = getattr(portfolio, "HEARTBEAT_SECONDS", 60)
     if hb > 0:
         print(f"[LIVE] Heartbeat a cada {hb}s — confirma que o loop esta vivo.\n")

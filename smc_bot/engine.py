@@ -89,8 +89,11 @@ class SMCEngine:
         levels = daily_levels_from_d1(df_d1, session_date) if df_d1 is not None else None
         atr_atual = None
         atr_mediano = None
-        needs_atr = bool(getattr(config, "USE_REGIME_ADAPTIVE_TP", False)) or bool(
-            getattr(config, "USE_REGIME_CONDITIONAL_TRAILING", False)
+        needs_atr = (
+            bool(getattr(config, "USE_REGIME_ADAPTIVE_TP", False))
+            or bool(getattr(config, "USE_REGIME_CONDITIONAL_TRAILING", False))
+            or bool(getattr(config, "USE_D1_VOL_ENTRY_BLOCK", False))
+            or bool(getattr(config, "USE_VOLATILITY_LOT_CAP", False))
         )
         if needs_atr and df_d1 is not None:
             snap = atr_regime_from_d1(
@@ -106,6 +109,15 @@ class SMCEngine:
         result = (levels, atr_atual, atr_mediano)
         self._d1_cache[key] = result
         return result
+
+    def _intraday_range(self, symbol: str, session_date: date) -> float | None:
+        df = get_rates(self.terminal, symbol, config.TIMEFRAME, 96)
+        if df is None or df.empty:
+            return None
+        today = df[df["time"].map(lambda t: datetime.fromtimestamp(int(t)).date()) == session_date]
+        if today.empty:
+            return None
+        return float(today["high"].max() - today["low"].min())
 
     def _needs_work(self, dt: datetime, symbol: str) -> bool:
         in_zone = SessionManager.filtrar_janela_operacional(
@@ -158,6 +170,8 @@ class SMCEngine:
         if levels is None:
             return
 
+        day_range = self._intraday_range(symbol, dt.date())
+
         candles = [candle_dict(df.iloc[i]) for i in range(-3, 0)]
         snapshot = self._order_snapshot(symbol)
         result = self.strategy.processar_tick(
@@ -168,6 +182,7 @@ class SMCEngine:
             snapshot,
             atr_d1_atual=atr_atual,
             atr_historico_mediano=atr_mediano,
+            day_range=day_range,
         )
         self._execute(symbol, result, dt)
 
@@ -265,7 +280,18 @@ class SMCEngine:
             return
 
         sl_dist = abs(pending.entry - pending.sl)
-        volume = calc_volume(self.terminal, symbol, sl_dist, self.risk_percent)
+        _, atr_atual, atr_mediano = self._d1_context(
+            symbol,
+            SessionManager.bar_datetime(bar_time).date(),
+        )
+        volume = calc_volume(
+            self.terminal,
+            symbol,
+            sl_dist,
+            self.risk_percent,
+            atr_d1_atual=atr_atual,
+            atr_d1_mediano=atr_mediano,
+        )
         trade = self._trade(symbol)
         ok = (
             trade.buy(volume, symbol, price=pending.entry, sl=pending.sl, tp=pending.tp, comment="SMC long")
@@ -339,7 +365,7 @@ class SMCEngine:
                 return
             if self._is_live() and count_bot_orders(self.terminal, self.magic) > 0:
                 return
-            self._place_pending(symbol, result.context)
+            self._place_pending(symbol, result.context, dt)
 
     def _modify_sl(self, symbol: str, new_sl: float) -> None:
         pos = self._bot_position(symbol)
@@ -354,10 +380,18 @@ class SMCEngine:
                 f"sl={float(pos.sl):.5f}->{new_sl:.5f}"
             )
 
-    def _place_pending(self, symbol: str, ctx: TradeContext) -> None:
+    def _place_pending(self, symbol: str, ctx: TradeContext, dt: datetime) -> None:
+        _, atr_atual, atr_mediano = self._d1_context(symbol, dt.date())
         if self._is_live():
             sl_dist = abs(ctx.entry - ctx.sl)
-            volume = calc_volume(self.terminal, symbol, sl_dist, self.risk_percent)
+            volume = calc_volume(
+                self.terminal,
+                symbol,
+                sl_dist,
+                self.risk_percent,
+                atr_d1_atual=atr_atual,
+                atr_d1_mediano=atr_mediano,
+            )
             slippage = self.pair.slippage if self.pair else config.SLIPPAGE
             ticket = send_pending_limit(
                 self.terminal,

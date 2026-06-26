@@ -1,0 +1,103 @@
+from strategytester5.trade_classes.Trade import CTrade
+
+from cycles_bot import config
+from cycles_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists
+from cycles_bot.strategy import CyclesStrategy, Signal
+
+
+class CyclesEngine:
+    def __init__(self, terminal, symbols=None, pair=None):
+        self.terminal = terminal
+        self.pair = pair
+        self.magic = pair.magic_number if pair else config.MAGIC_NUMBER
+        self.risk_percent = pair.risk_percent if pair else config.RISK_PERCENT
+        self.symbols = symbols or ([pair.symbol] if pair else config.SYMBOLS)
+        self.strategy = CyclesStrategy(terminal)
+        self.trades: dict[str, CTrade] = {}
+        self._had_position: dict[str, bool] = {}
+
+    def _trade(self, symbol: str) -> CTrade:
+        if symbol not in self.trades:
+            slippage = self.pair.slippage if self.pair else config.SLIPPAGE
+            self.trades[symbol] = CTrade(
+                magic_number=self.magic,
+                deviation_points=slippage,
+                filling_type_symbol=symbol,
+                terminal=self.terminal,
+            )
+        return self.trades[symbol]
+
+    def tick(self) -> None:
+        for symbol in self.symbols:
+            if not ensure_symbol(self.terminal, symbol):
+                continue
+
+            self._sync_position(symbol)
+
+            if count_bot_positions(self.terminal, self.magic) >= config.MAX_TOTAL_POSITIONS:
+                continue
+
+            signal = self.strategy.analyze(symbol)
+            if signal is None:
+                continue
+            self._execute(signal)
+
+    def _sync_position(self, symbol: str) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        has_pos = count_bot_positions(self.terminal, self.magic) > 0
+        had = self._had_position.get(symbol, False)
+        if had and not has_pos:
+            now = datetime.now(timezone.utc)
+            deals = self.terminal.history_deals_get(now - timedelta(hours=12), now)
+            if deals:
+                outs = [
+                    d
+                    for d in deals
+                    if d.magic == self.magic and d.symbol == symbol and d.entry == 1
+                ]
+                if outs:
+                    last = sorted(outs, key=lambda x: x.time)[-1]
+                    if last.profit < 0:
+                        self.strategy.arm_virada(symbol)
+        self._had_position[symbol] = has_pos
+
+    def _execute(self, signal: Signal) -> None:
+        pos_type = (
+            self.terminal.POSITION_TYPE_BUY
+            if signal.direction == "buy"
+            else self.terminal.POSITION_TYPE_SELL
+        )
+        if pos_exists(self.terminal, signal.symbol, self.magic, pos_type):
+            return
+
+        sl_dist = abs(signal.entry - signal.sl)
+        volume = calc_volume(self.terminal, signal.symbol, sl_dist, self.risk_percent)
+        trade = self._trade(signal.symbol)
+
+        if signal.direction == "buy":
+            ok = trade.buy(
+                volume=volume,
+                symbol=signal.symbol,
+                price=signal.entry,
+                sl=signal.sl,
+                tp=signal.tp,
+                comment=signal.comment,
+            )
+        else:
+            ok = trade.sell(
+                volume=volume,
+                symbol=signal.symbol,
+                price=signal.entry,
+                sl=signal.sl,
+                tp=signal.tp,
+                comment=signal.comment,
+            )
+
+        if ok:
+            print(
+                f"[TRADE] magic={self.magic} {signal.direction.upper()} {signal.symbol} "
+                f"vol={volume} sl={signal.sl:.2f} tp={signal.tp:.2f} | {signal.comment}"
+            )
+        else:
+            print(f"[ERRO] magic={self.magic} {signal.symbol}: {self.terminal.last_error()}")
