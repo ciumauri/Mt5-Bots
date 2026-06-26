@@ -1,18 +1,22 @@
 from strategytester5.trade_classes.Trade import CTrade
 
 from breakout_bot import config
+from breakout_bot.exit_manager import ExitManager
 from breakout_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists
+from breakout_bot.profiles import apply as apply_profile
 from breakout_bot.strategy import BreakoutStrategy, Signal
 
 
 class BreakoutEngine:
-    def __init__(self, terminal, symbols=None, pair=None):
+    def __init__(self, terminal, symbols=None, pair=None, profile=None):
         self.terminal = terminal
         self.pair = pair
+        self.profile = profile
         self.magic = pair.magic_number if pair else config.MAGIC_NUMBER
         self.risk_percent = pair.risk_percent if pair else config.RISK_PERCENT
         self.symbols = symbols or ([pair.symbol] if pair else [])
         self.strategy = BreakoutStrategy(terminal)
+        self.exit_manager = ExitManager(terminal, magic_number=self.magic)
         self.trades: dict[str, CTrade] = {}
 
     def _trade(self, symbol: str) -> CTrade:
@@ -27,6 +31,12 @@ class BreakoutEngine:
         return self.trades[symbol]
 
     def tick(self) -> None:
+        if self.profile is not None:
+            apply_profile(self.profile)
+
+        if getattr(config, "USE_EXIT_MANAGER", False):
+            self.exit_manager.manage(self.trades)
+
         max_pos = self.pair.max_positions if self.pair else config.MAX_TOTAL_POSITIONS
         if count_bot_positions(self.terminal, self.magic) >= max_pos:
             return

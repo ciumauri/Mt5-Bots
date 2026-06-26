@@ -43,6 +43,7 @@ class RunResult:
     trades: int
     win_rate: float
     dd_pct: float
+    pf: float = 0.0
     year: str = ""
     report: str = ""
 
@@ -101,6 +102,7 @@ def _run(start: str, end: str, *, profile_name: str, quiet: bool = False, year: 
         trades=s.total_trades,
         win_rate=wr,
         dd_pct=s.balance_drawdown_relative,
+        pf=float(s.profit_factor or 0),
         year=year,
         report=f"Reports/{bot_name}-report.html",
     )
@@ -134,15 +136,16 @@ def main() -> None:
             results.append(_run(start, end, profile_name=args.profile, quiet=True, year=year))
 
         print("\n=== LUCRO LIQUIDO POR ANO ($) ===")
-        print(f"{'Ano':<6} {'Lucro':>10} {'Trades':>7} {'WR%':>6} {'DD%':>6}")
-        print("-" * 40)
+        print(f"{'Ano':<6} {'Lucro':>10} {'Trades':>7} {'WR%':>6} {'PF':>6} {'DD%':>6}")
+        print("-" * 48)
         total_net = 0.0
         for r in results:
             total_net += r.net
             print(
-                f"{r.year:<6} {r.net:>+10.0f} {r.trades:>7} {r.win_rate:>5.1f}% {r.dd_pct:>5.2f}%"
+                f"{r.year:<6} {r.net:>+10.0f} {r.trades:>7} {r.win_rate:>5.1f}% "
+                f"{r.pf:>6.2f} {r.dd_pct:>5.2f}%"
             )
-        print("-" * 40)
+        print("-" * 48)
         print(f"{'SOMA':<6} {total_net:>+10.0f}  (contas reiniciadas $10k/ano)")
         print("\nNota: 2022=jun-dez | 2026=jan-jun. Soma anual != backtest continuo 4Y.")
         return

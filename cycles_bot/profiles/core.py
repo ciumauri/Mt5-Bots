@@ -29,6 +29,13 @@ ALLOW_VIRADA_MAO = True
 VIRADA_ONLY_IF_NORMAL = False  # Variante A: sem virada em dia fatiado
 MAX_TRADES_PER_DAY = 2
 
+# Filtros vol guard (lab — portado do Breakout GOLD)
+USE_VOL_GUARD = False
+USE_VOLUME_FILTER = True
+VOL_SPIKE_MIN = 1.5
+ATR_PERIOD = 14
+ATR_CEILING_RATIO = None
+
 BACKTEST_RANGE = {
     "timeframe": "M15",
     "start_date": "01.01.2023",

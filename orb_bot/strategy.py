@@ -141,6 +141,9 @@ class ORBStrategy:
         if not state.box_ready:
             return
 
+        if self._box_skip_if_too_narrow(state, symbol):
+            return
+
         if config.USE_VOLUME_FILTER and box_row is not None:
             idx = hist.index.get_loc(box_row.name)
             slice_df = hist.iloc[: idx + 1]
@@ -186,6 +189,8 @@ class ORBStrategy:
             state.box_mid = (state.box_high + state.box_low) / 2.0
             state.box_ready = True
             state.entry_start_min = box_start + 15
+            if self._box_skip_if_too_narrow(state, symbol):
+                return
             if config.USE_VOLUME_FILTER and not self._volume_ok_at(df, row):
                 state.traded = True
             else:
@@ -207,8 +212,24 @@ class ORBStrategy:
             state.box_mid = (state.box_high + state.box_low) / 2.0
             state.box_ready = True
             state.entry_start_min = box_start + 30
+            if self._box_skip_if_too_narrow(state, symbol):
+                return
             if config.USE_VOLUME_FILTER and not self._volume_ok_at(df, row):
                 state.traded = True
+
+    def _box_skip_if_too_narrow(self, state: DayState, symbol: str) -> bool:
+        min_box = float(getattr(config, "MIN_BOX_POINTS", 0) or 0)
+        if min_box <= 0:
+            return False
+        size = state.box_high - state.box_low
+        if size < min_box:
+            state.traded = True
+            print(
+                f"[ORB] Caixote {state.session_date} {symbol} estreito "
+                f"({size:.1f}pts < min {min_box:.0f}) — dia pulado"
+            )
+            return True
+        return False
 
     def _volume_ok_at(self, df, row) -> bool:
         if not config.USE_VOLUME_FILTER:

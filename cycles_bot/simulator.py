@@ -69,7 +69,13 @@ def simulate_dataframe(
 
         for _, row in post.iterrows():
             r = row.to_dict()
+            hist = df[df["time"] <= int(r["time"])].tail(96)
+            from cycles_bot.volatility import vol_guard_allows_offline
+
             try_form_c1_on_close(ctx.state, float(r["close"]))
+            if not vol_guard_allows_offline(r, hist):
+                close_or_manage(ctx, r, day)
+                continue
             try_open_trade(ctx, r)
             closed = close_or_manage(ctx, r, day)
             extra = close_or_manage(ctx, r, day) if ctx.open_trade and closed else None

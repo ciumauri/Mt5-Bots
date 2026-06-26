@@ -22,6 +22,7 @@ EOD_MINUTE = 0
 
 VOLUME_LOOKBACK = 10
 NARROW_BOX_POINTS = 80.0
+MIN_BOX_POINTS = 0.0  # 0=off; se caixote < N pts, pula o dia (grid / lab)
 
 # Filtro de contexto macro (off no locked; ativar em perfil exploratorio)
 USE_MACRO_TREND_FILTER = False

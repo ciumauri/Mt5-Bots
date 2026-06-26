@@ -365,6 +365,13 @@ class CyclesStrategy:
         if trade is None:
             return None
 
+        from cycles_bot.volatility import vol_guard_allows
+
+        if not vol_guard_allows(self.terminal, symbol, r, df):
+            ctx.state.trades_today -= 1
+            ctx.open_trade = None
+            return None
+
         ctx.open_trade = None  # live: posicao no broker, nao no ctx
 
         tick = self.terminal.symbol_info_tick(symbol)
@@ -430,6 +437,13 @@ class CyclesStrategy:
             direction = "sell"
             trigger = state.gatilho_sell
         if direction is None:
+            return None
+
+        from cycles_bot.volatility import vol_guard_allows
+        from cycles_bot.helpers import get_rates as _get_rates
+
+        df = _get_rates(self.terminal, symbol, config.TIMEFRAME, 32)
+        if df is not None and not vol_guard_allows(self.terminal, symbol, row, df):
             return None
 
         entry = _entry_from_trigger(direction, trigger, row)
