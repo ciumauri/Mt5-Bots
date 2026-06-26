@@ -6,7 +6,7 @@ Este arquivo documenta **todas as estratégias de produção e laboratório** do
 
 | Documento | Escopo |
 |-----------|--------|
-| **`docs/BOTS.md`** (este arquivo) | Catálogo completo — índice + resumo operacional |
+| **`docs/BOTS.md`** (este arquivo) | Catálogo completo — frota live, magics 900xx, índice por estratégia |
 | **`docs/DIDI.md`** | Handoff técnico Didi Agulhada v1.4 Strict |
 | **`docs/BREAKOUT.md`** | Handoff técnico Breakout H1 GOLD |
 | **`docs/ORB.md`** | Handoff técnico ORB M15 US30Cash |
@@ -25,17 +25,57 @@ Credenciais em `.env` (ver `.env.example`). Símbolos XM: ouro = `GOLD`, Dow = `
 
 ## Visão geral da frota
 
-| Bot | Módulo | Par(es) | TF | Magic | Risco | Live | Status |
-|-----|--------|---------|-----|-------|-------|------|--------|
-| Didi Agulhada v1.4 Strict | `didi_bot/` | EURUSD | H1 | 90002 | 1% | Sim | Produção validada |
-| Didi Agulhada v1.4 Strict | `didi_bot/` | AUDUSD | H1 | 90003 | 1% | Sim | Produção validada |
-| Breakout | `breakout_bot/` | GOLD | H1 | 90004 | 1% | Sim | Produção validada |
-| ORB NY Open | `orb_bot/` | US30Cash | M15 | 90005 | 1% | Sim | Produção validada |
-| SMC Sniper | `smc_bot/` | EURUSD | M15 | 90006 | 1% | Não | Homologado IS / OOS parcial |
-| SMC Sniper | `smc_bot/` | GOLD | M15 | 90007 | 0.5% | Não | Homologado IS / OOS parcial |
-| SMC Sniper | `smc_bot/` | USDJPY | M15 | 90011 | 0.5% | Não | **Melhor edge — híbrido** |
+**Em operação (demo forward):** **8 bots** no mesmo processo `live_portfolio.py` — **6 famílias de estratégia**, **5 instrumentos** (GOLD com 3 engines distintos; USDJPY com 2). Risco agregado **~6%** se todos stoparem no mesmo dia (4× 1% locked + 4× 0,5% lab).
 
-**Portfólio live atual:** 4 snipers (`live_portfolio.py`). SMC ainda **fora do live** — laboratório offline.
+| # | Bot | Módulo | Par | TF | Magic | Risco | Papel |
+|---|-----|--------|-----|-----|-------|-------|-------|
+| 1 | Didi Agulhada v1.4 Strict | `didi_bot/` | EURUSD | H1 | 90002 | 1% | Locked — produção |
+| 2 | Didi Agulhada v1.4 Strict | `didi_bot/` | AUDUSD | H1 | 90003 | 1% | Locked — produção |
+| 3 | Breakout H1 | `breakout_bot/` | GOLD | H1 | 90004 | 1% | Locked — SL/TP fixo RR 3.0 |
+| 4 | Breakout H1 + BE lab | `breakout_bot/` | GOLD | H1 | 90016 | 0,5% | Lab — mesma entrada; BE @ 2R |
+| 5 | ORB NY Open + trend H1 | `orb_bot/` | US30Cash | M15 | 90005 | 1% | MONITOR — filtro EMA21 H1 |
+| 6 | SMC Sniper (locked) | `smc_bot/` | USDJPY | M15 | 90011 | 0,5% | Forward — híbrido TP + trailing |
+| 7 | SMC Anti-Panic lab | `smc_bot/` | USDJPY | M15 | 90012 | 0,5% | Lab — gate ATR D1 + cap de lote |
+| 8 | Cycles Theory v2 | `cycles_bot/` | GOLD | H1 | 90015 | 0,5% | Forward — A700 + vol-guard |
+
+Config central: `portfolio/sniper_locked.py`. Journal forward: `portfolio/forward_journal.py`.
+
+### Fora da frota live (laboratório / legado)
+
+| Bot | Magic | Motivo |
+|-----|-------|--------|
+| SMC EURUSD locked | 90006 | Lab offline — aguardando vol macro |
+| SMC GOLD locked | 90007 | Lab offline — aguardando vol macro |
+| Cycles v1 / A700 | 90008, 90009 | Substituído por **90015** (v2 vol-guard) |
+| Breakout vol-guard | 90013, 90014 | Lab — não promovidos |
+| Super Bot | — | Sem edge — referência histórica |
+
+---
+
+## Registro de Magic Numbers (faixa 900xx)
+
+No MetaTrader 5, cada bot usa um **Magic Number** único para isolar ordens e posições no mesmo terminal. A faixa **90002–90016** identifica perfis deste repositório; **90999** é reservado para probe de execução.
+
+| Magic | Estratégia | Perfil (arquivo) | Par | Live | O que faz |
+|-------|------------|------------------|-----|------|-----------|
+| **90002** | Didi v1.4 | `eurusd_v14_strict` | EURUSD | Sim | Agulhada H1 — cruzamento Didi + compressão MAs |
+| **90003** | Didi v1.4 | `audusd_v14_strict` | AUDUSD | Sim | Idem EURUSD, par AUD |
+| **90004** | Breakout H1 | `gold_locked` | GOLD | Sim | Rompimento range W18/S3, RR 3.0, SL/TP fixos |
+| **90005** | ORB M15 | `us30_trend_h1` | US30Cash | Sim | Caixote NY R15 + filtro tendência EMA21 H1 |
+| **90006** | SMC Sniper | `eurusd_locked` | EURUSD | Não | Sweep PDH/PDL → FVG → limit; TP fixo 2R |
+| **90007** | SMC Sniper | `gold_locked` | GOLD | Não | Idem SMC, par ouro; TP fixo 2R |
+| **90008** | Cycles | `gold_cycles` | GOLD | Não | Teoria dos ciclos CA — v1 legado |
+| **90009** | Cycles A700 | `gold_cycles_a700` | GOLD | Não | Cycles com alvos A700 — **retirado da frota** |
+| **90010** | Cycles / SMC | `gold_cycles_a700_tp2`, `gbpusd_exploratory` | — | Não | Variantes lab (magics compartilhados em pesquisa) |
+| **90011** | SMC Sniper | `usdjpy_locked` | USDJPY | Sim | SMC NY-only; trailing estrutural condicional |
+| **90012** | SMC lab | `usdjpy_anti_panic` | USDJPY | Sim | Fork 90011 — bloqueia entrada ATR D1 alto |
+| **90013** | Breakout / SMC lab | `gold_vol_guard`, `audusd_exploratory` | — | Não | Filtros vol — laboratório |
+| **90014** | Breakout lab | `gold_vol_guard_sp15` | GOLD | Não | Vol-guard spike 1,5× — laboratório |
+| **90015** | Cycles v2 | `gold_cycles_v2` | GOLD | Sim | A700 + vol-guard (spike 1,5×, teto ATR 1,25×) |
+| **90016** | Breakout lab | `gold_locked_be` | GOLD | Sim | Entrada idêntica ao 90004; ExitManager BE @ 2R |
+| **90999** | Probe | — | TEST | Não | Ordem mínima para validar execução MT5 |
+
+**Regra:** um magic = um perfil = um engine no portfólio. Nunca reutilizar um magic em produção com lógica diferente.
 
 ---
 
@@ -180,7 +220,11 @@ Rompimento de range em H1: o preço fecha fora do suporte/resistência formado p
 | Magic | 90004 |
 
 ### Perfil locked
-`breakout_bot/profiles/gold_locked.py` — símbolo `GOLD` (XM)
+`breakout_bot/profiles/gold_locked.py` — símbolo `GOLD` (XM), magic **90004**.
+
+### Lab forward — BE @ 2R (90016)
+
+Perfil `breakout_bot/profiles/gold_locked_be.py`: **mesma entrada** que o locked (W18/S3/RR3); diferença é o `ExitManager` com breakeven em **2R** (`BE_RATIO = 2.0`). Roda em paralelo @ **0,5%** para comparar forward vs purista 90004.
 
 ### Validação
 
@@ -250,8 +294,14 @@ Opening Range Breakout na abertura de Nova York. O caixote inicial (primeiros 15
 | `RISK_PERCENT` | 1% |
 | Magic | 90005 |
 
-### Perfil locked
-`orb_bot/profiles/us30_locked.py` — símbolo `US30Cash` (XM)
+### Perfis
+
+| Perfil | Magic | Uso |
+|--------|-------|-----|
+| `us30_locked.py` | 90005 | Baseline selado (sem filtro macro) — referência backtest |
+| `us30_trend_h1.py` | 90005 | **Live forward** — adiciona `USE_MACRO_TREND_FILTER` (EMA21 H1) |
+
+Ambos compartilham magic **90005** (mesmo slot ORB; só um roda por vez). Frota atual usa **`us30_trend_h1`** @ 1% (tier MONITOR).
 
 ### Validação
 
@@ -296,13 +346,14 @@ Opening Range Breakout na abertura de Nova York. O caixote inicial (primeiros 15
 | `volatility.py` | ATR D1 (gate de trailing condicional) |
 | `profiles/` | Perfis locked + exploratórios |
 
-### Frota SMC — configuração final (branch `structural-trailing-m15`)
+### Frota SMC — configuração final
 
-| Perfil | Magic | Params | Saída | Status |
-|--------|-------|--------|-------|--------|
-| `eurusd_locked` | 90006 | body=0.60, fvg=3.0p, RR=2.0, Londres+NY | **TP fixo puro** | Aguardando vol macro |
-| `gold_locked` | 90007 | body=0.55, fvg=12.0p, RR=2.0, Londres+NY, risco 0.5% | **TP fixo puro** | Aguardando vol macro |
-| `usdjpy_locked` | 90011 | body=0.55, fvg=5.0p, RR=3.0, NY only, risco 0.5% | **Híbrido** | Melhor edge |
+| Perfil | Magic | Params | Saída | Live |
+|--------|-------|--------|-------|------|
+| `eurusd_locked` | 90006 | body=0.60, fvg=3.0p, RR=2.0, Londres+NY | TP fixo puro | Não — lab offline |
+| `gold_locked` | 90007 | body=0.55, fvg=12.0p, RR=2.0, Londres+NY | TP fixo puro | Não — lab offline |
+| `usdjpy_locked` | 90011 | body=0.55, fvg=5.0p, RR=3.0, NY only | **Híbrido** | **Sim** @ 0,5% |
+| `usdjpy_anti_panic` | 90012 | fork 90011 + gate ATR D1 + cap lote | Híbrido | **Sim** @ 0,5% (lab) |
 
 ### Flags de saída (por perfil)
 
@@ -381,7 +432,44 @@ Handoff técnico completo (sprints R1/R2/R2b, blueprint MQL5): [`../DOCUMENTATIO
 
 ---
 
-## 5. Super Bot (`super_bot/`) — legado
+## 5. Cycles Theory GOLD (`cycles_bot/`)
+
+### Fundamentação
+Estratégia intraday no ouro baseada na **abertura da sessão de Chicago (CA)** e níveis de extensão/reversão (“virada de mão”). O perfil **A700** define alvos estruturais; a **v2** adiciona **vol-guard** do Breakout (spike de volume 1,5× + teto ATR H1 1,25×) para filtrar falsos rompimentos.
+
+### Arquitetura
+
+| Arquivo | Função |
+|---------|--------|
+| `strategy.py` | Lógica CA + níveis normal/virada |
+| `engine.py` | Execução e gestão de posições |
+| `volatility.py` | Gate vol-guard (spike + ATR ceiling) |
+| `monitor_cycles.py` | Telemetria live → `Reports/cycles_bot.log` |
+| `profiles/gold_cycles_v2.py` | Perfil forward **90015** |
+
+### Perfil live — v2 vol-guard (90015)
+
+| Parâmetro | Valor |
+|-----------|-------|
+| Base | `gold_cycles_a700` |
+| `USE_VOL_GUARD` | True |
+| `VOL_SPIKE_MIN` | 1.5× média |
+| `ATR_CEILING_RATIO` | 1.25× |
+| Magic | **90015** |
+| Risco frota | 0,5% |
+
+**Legado:** magic **90009** (A700 puro) saiu da frota após WFA; substituído por **90015**.
+
+### Comandos
+
+```bash
+./run.sh cycles_bot/wfa_cycles.py --quiet
+./run.sh cycles_bot/monitor_cycles.py --days 7 --sync-journal
+```
+
+---
+
+## 6. Super Bot (`super_bot/`) — legado
 
 ### Status: **sem edge — não produção**
 
@@ -395,7 +483,7 @@ Mean reversion experimental. Grid search não encontrou combinação viável. Ma
 
 ---
 
-## 6. Estratégias rejeitadas na exploração
+## 7. Estratégias rejeitadas na exploração
 
 | Bot | Par(es) | Motivo |
 |-----|---------|--------|
@@ -408,14 +496,28 @@ Mean reversion experimental. Grid search não encontrou combinação viável. Ma
 
 ## Portfólio live unificado
 
-**Entry point:** `live_portfolio.py`
+**Entry point:** `live_portfolio.py` — **8 engines**, um processo MT5.
 
 ```bash
-./run.sh live_portfolio.py --check   # valida MT5; não envia ordens
+./run.sh live_portfolio.py --check   # valida MT5 + perfis; não envia ordens
 ./run.sh live_portfolio.py           # loop live (Algo Trading ON)
+./run.sh portfolio/forward_journal.py --days 7   # journal de deals por magic
 ```
 
-Config: `portfolio/sniper_locked.py` — 4 snipers, 1% cada (~4% agregado).
+Config: `portfolio/sniper_locked.py`:
+
+| Slot | kind | profile | Risco |
+|------|------|---------|-------|
+| 1 | didi | eurusd_v14_strict | 1% |
+| 2 | didi | audusd_v14_strict | 1% |
+| 3 | breakout | gold_locked | 1% |
+| 4 | breakout | gold_locked_be | 0,5% |
+| 5 | orb | us30_trend_h1 | 1% |
+| 6 | smc | usdjpy_locked | 0,5% |
+| 7 | smc | usdjpy_anti_panic | 0,5% |
+| 8 | cycles | gold_cycles_v2 | 0,5% |
+
+**Risco agregado:** ~**6%** (4× locked @ 1% + 4× lab @ 0,5%). Flatten de fim de semana: sexta 21:00 XM → hiberna até domingo 22:00 XM.
 
 ```bash
 ./run.sh portfolio/backtest_locked.py
@@ -444,8 +546,11 @@ Relatórios HTML em `Reports/` (gitignored).
 
 | Item | Estado |
 |------|--------|
-| Portfólio 4 snipers (Didi + Breakout + ORB) | Selado, live em **standby** |
-| SMC Sniper (3 perfis) | Laboratório offline; USDJPY pronto para acionamento futuro |
+| Frota demo (8 bots) | Ativa via `live_portfolio.py` |
+| Locked @ 1% (90002–90005 exc. labs) | Didi×2, Breakout 90004, ORB 90005 |
+| Labs @ 0,5% (90012, 90015, 90016 + SMC 90011 forward) | Forward test em paralelo |
+| SMC EUR/GOLD (90006/90007) | Fora do live — lab offline |
+| Cycles A700 (90009) | Retirado — substituído por 90015 |
 | `live_portfolio.py --check` | OK |
 | Alterar perfis LOCKED | Exige novo ciclo IS/OOS + stress |
 
@@ -456,12 +561,14 @@ Relatórios HTML em `Reports/` (gitignored).
 ```
 ├── live_portfolio.py
 ├── portfolio/
-│   ├── sniper_locked.py       # 4 snipers live
+│   ├── sniper_locked.py       # 8 bots live (locked + labs)
+│   ├── forward_journal.py     # journal por magic
 │   └── backtest_locked.py
 ├── didi_bot/
 ├── breakout_bot/
 ├── orb_bot/
-├── smc_bot/                   # SMC Sniper (laboratório)
+├── cycles_bot/                # Cycles Theory GOLD (v2 vol-guard)
+├── smc_bot/                   # SMC Sniper
 ├── docs/
 │   ├── BOTS.md                # catálogo (este arquivo)
 │   ├── DIDI.md                # handoff Didi v1.4
