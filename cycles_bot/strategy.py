@@ -365,11 +365,19 @@ class CyclesStrategy:
         if trade is None:
             return None
 
-        from cycles_bot.volatility import vol_guard_allows
+        from cycles_bot.volatility import log_entry_setup, log_vol_reject, vol_guard_reason
 
-        if not vol_guard_allows(self.terminal, symbol, r, df):
+        log_entry_setup(symbol, trade.direction, is_virada=trade.is_virada)
+        reason, meta = vol_guard_reason(self.terminal, symbol, r, df)
+        if reason is not None:
             ctx.state.trades_today -= 1
             ctx.open_trade = None
+            log_vol_reject(
+                symbol,
+                reason,
+                vol_ratio=meta.get("vol_ratio"),
+                atr_ratio=meta.get("atr_ratio"),
+            )
             return None
 
         ctx.open_trade = None  # live: posicao no broker, nao no ctx
@@ -439,12 +447,21 @@ class CyclesStrategy:
         if direction is None:
             return None
 
-        from cycles_bot.volatility import vol_guard_allows
+        from cycles_bot.volatility import log_entry_setup, log_vol_reject, vol_guard_reason
         from cycles_bot.helpers import get_rates as _get_rates
 
         df = _get_rates(self.terminal, symbol, config.TIMEFRAME, 32)
-        if df is not None and not vol_guard_allows(self.terminal, symbol, row, df):
-            return None
+        if df is not None:
+            log_entry_setup(symbol, direction, is_virada=True)
+            reason, meta = vol_guard_reason(self.terminal, symbol, row, df)
+            if reason is not None:
+                log_vol_reject(
+                    symbol,
+                    reason,
+                    vol_ratio=meta.get("vol_ratio"),
+                    atr_ratio=meta.get("atr_ratio"),
+                )
+                return None
 
         entry = _entry_from_trigger(direction, trigger, row)
         sl, tp = _sl_tp(direction, entry, state, is_virada=True)
