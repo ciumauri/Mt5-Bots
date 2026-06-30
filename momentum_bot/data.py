@@ -41,7 +41,7 @@ def fetch_monthly_prices(
         start,
         end,
         frequency="D",
-        source=source,
+        source=source or "yf",
         fmp_api_key=fmp,
         eodhd_api_key=eod,
     )
@@ -62,6 +62,13 @@ def fetch_daily_ohlc(
     start = start_date or config.START_DATE
     end = end_date or config.END_DATE
     symbols = tickers or all_tickers()
+
+    if hasattr(fn, "get_bulk_ohlc"):
+        try:
+            return fn.get_bulk_ohlc(symbols, start, end, source=source or "yf")
+        except Exception as exc:
+            print(f"[data] bulk OHLC falhou ({exc}); fallback ticker-a-ticker")
+
     fmp, eod = _api_keys()
 
     frames: list[pd.DataFrame] = []

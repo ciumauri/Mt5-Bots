@@ -218,6 +218,11 @@ A soma dos anos isolados no GOLD (~+$3.369) **≠** backtest contínuo (+$766). 
 ./run.sh smc_bot/backtest_oos.py usdjpy_locked oos2026
 ./run.sh smc_bot/backtest_symbol.py --profile gold_locked
 ./run.sh smc_bot/grid_search.py --profile usdjpy_locked
+
+# Momentum ETF (Python nativo — fora do MT5)
+./run_momentum.sh all
+./run_momentum.sh signal       # top-10 JSON (rebalance trimestral)
+./run_momentum.sh backtest     # NB3 — default 3m holding, $1/trade
 ```
 
 ### Exploração (não produção)
@@ -239,9 +244,11 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 ├── orb_bot/
 ├── cycles_bot/                # Cycles Theory GOLD v2
 ├── smc_bot/
+├── momentum_bot/              # Momentum ETF US (fora MT5) — ./run_momentum.sh
 ├── docs/BOTS.md               # Catálogo + registro 900xx
 ├── mt5_connect.py
 ├── run.sh
+├── run_momentum.sh            # Pipeline momentum (venv nativo)
 └── Reports/                   # HTML + journals (gitignored)
 ```
 
@@ -267,4 +274,4 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 - Python 3.10 (Wine): `MetaTrader5`, `strategytester5`
 - Credenciais em `.env`
 
-Scripts numerados (`5. main.py`, etc.) são material de curso; produção está em `didi_bot/`, `breakout_bot/`, `orb_bot/`, `cycles_bot/`, `smc_bot/` e `portfolio/`.
+Scripts numerados (`5. main.py`, etc.) são material de curso; produção MT5 está em `didi_bot/`, `breakout_bot/`, `orb_bot/`, `cycles_bot/`, `smc_bot/` e `portfolio/`. Momentum ETF: `momentum_bot/` + `./run_momentum.sh`.

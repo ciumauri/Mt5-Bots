@@ -27,6 +27,32 @@ def next_rebalance_date(signal_date: pd.Timestamp, exchange: str = config.EXCHAN
     return days.index[-1].strftime("%Y-%m-%d")
 
 
+def _quarter_end_after(ts: pd.Timestamp) -> pd.Timestamp:
+    """Próximo fim de trimestre civil (Mar/Jun/Sep/Dez) >= ts."""
+    for year in range(ts.year, ts.year + 2):
+        for month in (3, 6, 9, 12):
+            candidate = pd.Timestamp(year=year, month=month, day=1) + pd.offsets.MonthEnd(0)
+            if candidate >= ts:
+                return candidate
+    return ts + pd.offsets.QuarterEnd(0)
+
+
+def suggested_rebalance(signal_date: pd.Timestamp) -> tuple[str, str]:
+    """Data de rebalance e nota conforme HOLDING_MONTHS."""
+    holding = config.HOLDING_MONTHS
+    if holding <= 1:
+        return next_rebalance_date(signal_date), "mensal — 1º dia útil após fechamento do mês"
+
+    q_end = _quarter_end_after(signal_date)
+    if signal_date >= q_end - pd.Timedelta(days=5) and signal_date.month in (3, 6, 9, 12):
+        return next_rebalance_date(signal_date), f"trimestral — após fechamento {q_end.strftime('%Y-%m')}"
+
+    return (
+        next_rebalance_date(q_end),
+        f"trimestral — aguardar fechamento {q_end.strftime('%Y-%m')} (holding={holding}m)",
+    )
+
+
 def run() -> dict:
     ensure_data_dir()
     if not config.PKL_TOP_ETFS.exists():
@@ -36,14 +62,18 @@ def run() -> dict:
     signal_date = top_etfs.index[-1]
     picks = list(top_etfs.iloc[-1])
     weight = round(1.0 / config.TOP_N, 4)
+    rebalance_date, rebalance_note = suggested_rebalance(signal_date)
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "signal_month_end": signal_date.strftime("%Y-%m-%d"),
-        "suggested_rebalance": next_rebalance_date(signal_date),
+        "suggested_rebalance": rebalance_date,
+        "rebalance_note": rebalance_note,
+        "holding_months": config.HOLDING_MONTHS,
         "lookback_months": config.LOOKBACK_MONTHS,
         "top_n": config.TOP_N,
         "weight_each": weight,
+        "commission_assumed_usd": config.COMMISSION_PER_TRADE,
         "holdings": [{"ticker": t, "weight": weight} for t in picks],
     }
 

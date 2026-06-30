@@ -1,4 +1,4 @@
-"""Parâmetros locked da estratégia Momentum (curso DHI)."""
+"""Parâmetros locked da estratégia Momentum (curso DHI + validação repo)."""
 
 from pathlib import Path
 
@@ -7,18 +7,22 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 REPORTS_DIR = ROOT / "Reports"
 
 LOOKBACK_MONTHS = 12
-HOLDING_MONTHS = 1
+# Rebalance trimestral — validado NB3 (nov/2018–jun/2026): melhor que mensal
+# em $10k–$100k com $1/trade (menos turnover, alpha líquido maior).
+HOLDING_MONTHS = 3
+HOLDING_MONTHS_LAB = 1  # curso DHI original — só comparação / --holding-months 1
+
 TOP_N = 10
 RETURN_CAP = 0.75
 
 START_DATE = "2005-01-01"
-END_DATE = "2025-08-31"
+END_DATE = "2026-06-30"
 
 BENCHMARK = "SPY"
 EXCHANGE = "NYSE"
 
 INITIAL_CAPITAL = 100_000.0
-COMMISSION_PER_TRADE = 0.0
+COMMISSION_PER_TRADE = 1.0  # broker barato US; use --commission 0 para baseline
 SLIPPAGE_BPS = 10.0
 RANDOM_SEED = 42
 

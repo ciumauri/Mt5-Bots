@@ -20,6 +20,7 @@ def run(
     *,
     commission: float = config.COMMISSION_PER_TRADE,
     capital: float = config.INITIAL_CAPITAL,
+    holding_months: int = config.HOLDING_MONTHS,
     slippage_mode: str = "fixed",
 ) -> None:
     ensure_data_dir()
@@ -33,11 +34,14 @@ def run(
     daily = load_daily()
     close = daily_close_panel(daily)
 
-    print(f"[backtest_pro] {len(top_etfs)} sinais | {close.shape[1]} tickers diários")
+    print(
+        f"[backtest_pro] {len(top_etfs)} sinais | {close.shape[1]} tickers | "
+        f"holding={holding_months}m comm=${commission:.2f}/trade"
+    )
     report = run_custom_backtest(
         top_etfs,
         close,
-        holding_period=config.HOLDING_MONTHS,
+        holding_period=holding_months,
         initial_capital=capital,
         commission=commission,
         slippage_mode=slippage_mode,
@@ -72,6 +76,12 @@ def main() -> None:
     parser.add_argument("--commission", type=float, default=config.COMMISSION_PER_TRADE)
     parser.add_argument("--capital", type=float, default=config.INITIAL_CAPITAL)
     parser.add_argument(
+        "--holding-months",
+        type=int,
+        default=config.HOLDING_MONTHS,
+        help=f"meses entre rebalances (default {config.HOLDING_MONTHS}; lab mensal={config.HOLDING_MONTHS_LAB})",
+    )
+    parser.add_argument(
         "--slippage-mode",
         choices=("fixed", "random"),
         default="fixed",
@@ -80,6 +90,7 @@ def main() -> None:
     run(
         commission=args.commission,
         capital=args.capital,
+        holding_months=args.holding_months,
         slippage_mode=args.slippage_mode,
     )
 
