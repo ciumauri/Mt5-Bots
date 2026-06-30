@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -17,8 +17,10 @@ from momentum_bot.helpers import (
     calc_equal_weight_volume,
     count_bot_positions,
     ensure_symbol,
+    is_symbol_tradeable,
     market_ask,
     position_volume,
+    send_market_buy,
 )
 from momentum_bot.live_rank import compute_top_picks
 from momentum_bot.profiles import apply as apply_profile
@@ -37,7 +39,8 @@ class MomentumEngine:
         self.comment_prefix = str(getattr(profile, "COMMENT_PREFIX", "MOMENTUM"))
         self.state_path: Path = getattr(profile, "DATA_DIR", config.DATA_DIR) / "live_state.json"
         self.trades: dict[str, CTrade] = {}
-        self._last_check_day: date | None = None
+        self._last_watch_day: date | None = None
+        self._rebalance_retry_after: datetime | None = None
         self._rank_cache_day: date | None = None
         self._rank_cache: tuple[list[str], pd.Timestamp] | None = None
         print(
@@ -199,53 +202,81 @@ class MomentumEngine:
 
         return self._months_since(last_rb, today) >= self.holding_months
 
-    def _set_symbol_volume(self, symbol: str, target_vol: float, *, buy_comment: str) -> None:
+    def _heal_stale_rebalance_state(self) -> None:
+        state = self._load_state()
+        if not state.get("last_rebalance_date"):
+            return
+        if count_bot_positions(self.terminal, self.magic) > 0:
+            return
+        state.pop("last_rebalance_date", None)
+        state.pop("targets", None)
+        self._save_state(state)
+        print("[momentum] rebalance anterior sem posicoes — estado limpo para nova tentativa")
+
+    def _tradeable_targets(self, targets: list[str]) -> list[str]:
+        return [s for s in targets if is_symbol_tradeable(self.terminal, s)]
+
+    def _set_symbol_volume(self, symbol: str, target_vol: float, *, buy_comment: str) -> bool:
         info = self.terminal.symbol_info(symbol)
         vol_min = max(info.volume_min, getattr(config, "MIN_LOT", 0.01)) if info else 0.01
         vol_step = info.volume_step if info else 0.01
         current_vol = position_volume(self.terminal, symbol, self.magic)
 
         if abs(target_vol - current_vol) < vol_step:
-            return
+            return True
 
-        trade = self._trade(symbol)
         for pos in [p for p in bot_positions(self.terminal, self.magic) if p.symbol == symbol]:
-            trade.position_close(pos.ticket)
+            self._trade(symbol).position_close(pos.ticket)
 
         if target_vol < vol_min:
-            return
+            return True
 
         price = market_ask(self.terminal, symbol)
         if price is None:
-            print(f"[momentum] ERRO BUY {symbol}: sem tick/ask ({self.terminal.last_error()})")
-            return
+            print(f"[momentum] ERRO BUY {symbol}: sem tick/ask")
+            return False
 
-        if trade.buy(
-            volume=target_vol,
+        ok, reason = send_market_buy(
+            self.terminal,
+            magic=self.magic,
             symbol=symbol,
+            volume=target_vol,
             price=price,
             comment=buy_comment,
-        ):
+            slippage=self.pair.slippage,
+        )
+        if ok:
             print(
                 f"[momentum] BUY {symbol} vol={target_vol:.2f} @ {price:.5f} "
                 f"(antes {current_vol:.2f}) magic={self.magic}"
             )
-        else:
-            print(f"[momentum] ERRO BUY {symbol}: {self.terminal.last_error()}")
+            return True
 
-    def _rebalance(self, targets: list[str], *, signal_date: pd.Timestamp, today: date) -> None:
+        print(f"[momentum] ERRO BUY {symbol}: {reason} vol={target_vol:.2f}")
+        return False
+
+    def _rebalance(self, targets: list[str], *, signal_date: pd.Timestamp, today: date) -> bool:
         if not targets:
             print("[momentum] rebalance ignorado — top-N vazio")
-            return
+            return False
 
         equity = account_equity(self.terminal)
         if equity <= 0:
             print("[momentum] rebalance ignorado — equity indisponível")
-            return
+            return False
+
+        tradeable = self._tradeable_targets(targets)
+        if not tradeable:
+            print(
+                "[momentum] rebalance adiado — mercado fechado nos alvos "
+                f"({', '.join(targets[:4])}...). Nova tentativa em 30 min."
+            )
+            return False
 
         weight_each = 1.0 / len(targets)
         target_notional = equity * weight_each
         buy_comment = f"{self.comment_prefix}|BUY|rebalance"
+        opened = 0
 
         for pos in bot_positions(self.terminal, self.magic):
             if pos.symbol not in targets:
@@ -255,16 +286,28 @@ class MomentumEngine:
                         f"(fora do top-{self.top_n})"
                     )
                 else:
-                    print(f"[momentum] ERRO fechar {pos.symbol}: {self.terminal.last_error()}")
+                    print(f"[momentum] ERRO fechar {pos.symbol}")
 
         for symbol in targets:
+            if symbol not in tradeable:
+                continue
             if not ensure_symbol(self.terminal, symbol):
                 continue
             try:
                 target_vol = calc_equal_weight_volume(self.terminal, symbol, target_notional)
-                self._set_symbol_volume(symbol, target_vol, buy_comment=buy_comment)
+                if self._set_symbol_volume(symbol, target_vol, buy_comment=buy_comment):
+                    opened += 1
             except Exception as exc:
                 print(f"[momentum] ERRO rebalance {symbol}: {exc}")
+
+        pos_n = count_bot_positions(self.terminal, self.magic)
+        if pos_n == 0:
+            state = self._load_state()
+            state.pop("last_rebalance_date", None)
+            state.pop("targets", None)
+            self._save_state(state)
+            print(f"[momentum] rebalance falhou — 0 posicoes (tentativas ok={opened})")
+            return False
 
         state = self._load_state()
         state.update(
@@ -279,47 +322,64 @@ class MomentumEngine:
         )
         self._save_state(state)
         print(
-            f"[momentum] rebalance {today} | {len(targets)} ativos @ {weight_each:.1%} | "
-            f"pos={count_bot_positions(self.terminal, self.magic)}"
+            f"[momentum] rebalance {today} | {len(targets)} alvos @ {weight_each:.1%} | "
+            f"pos={pos_n}"
         )
+        return True
 
     def tick(self) -> None:
         apply_profile(self.profile)
+        self._heal_stale_rebalance_state()
 
         symbols = [self.pair.symbol, *self.universe[:3]]
+        now = broker_now(self.terminal, symbols)
         today = broker_today(self.terminal, symbols)
         if today.weekday() >= 5:
             return
-        if self._last_check_day == today:
-            return
-        self._last_check_day = today
 
-        try:
-            picks, signal_date = self._current_picks(
-                today, force_mt5=self._picks_from_disk() is None
+        picks: list[str] = []
+        signal_date = pd.Timestamp.utcnow()
+
+        if self._last_watch_day != today:
+            self._last_watch_day = today
+            try:
+                picks, signal_date = self._current_picks(
+                    today, force_mt5=self._picks_from_disk() is None
+                )
+            except Exception as exc:
+                print(f"[momentum] ranking falhou: {exc}")
+                return
+
+            rebalance_date, rebalance_note = suggested_rebalance(signal_date, self.holding_months)
+            self._save_watch_state(
+                picks=picks,
+                signal_date=signal_date,
+                rebalance_date=rebalance_date,
+                rebalance_note=rebalance_note,
+                today=today,
             )
-        except Exception as exc:
-            print(f"[momentum] ranking falhou: {exc}")
-            return
+        else:
+            state = self._load_state()
+            picks = list(state.get("watch_targets") or state.get("targets") or [])
+            raw_signal = state.get("signal_month_end")
+            if raw_signal:
+                signal_date = pd.Timestamp(raw_signal)
+            if not picks:
+                return
 
-        rebalance_date, rebalance_note = suggested_rebalance(signal_date, self.holding_months)
-        self._save_watch_state(
-            picks=picks,
-            signal_date=signal_date,
-            rebalance_date=rebalance_date,
-            rebalance_note=rebalance_note,
-            today=today,
-        )
+        rebalance_date, _ = suggested_rebalance(signal_date, self.holding_months)
 
         if not self._should_rebalance(today, picks, signal_date):
-            print(
-                f"[momentum] aguardando rebalance | hoje_xm={today} prox={rebalance_date} | "
-                f"top-{len(picks)}: {', '.join(picks[:5])}{'...' if len(picks) > 5 else ''}"
-            )
+            return
+
+        if self._rebalance_retry_after and now < self._rebalance_retry_after:
             return
 
         print(
             f"[momentum] rebalance devido | hoje_xm={today} | sinal={signal_date.date()} | "
             f"picks={', '.join(picks)}"
         )
-        self._rebalance(picks, signal_date=signal_date, today=today)
+        if self._rebalance(picks, signal_date=signal_date, today=today):
+            self._rebalance_retry_after = None
+        else:
+            self._rebalance_retry_after = now + timedelta(minutes=30)
