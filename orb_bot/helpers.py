@@ -105,16 +105,25 @@ def minutes_of_day(hour: int, minute: int) -> int:
     return hour * 60 + minute
 
 
-def macro_trend(terminal, symbol: str, *, as_of: datetime | None = None) -> str:
+def macro_trend(
+    terminal,
+    symbol: str,
+    *,
+    as_of: datetime | None = None,
+    ema_span: int | None = None,
+    bars: int | None = None,
+    timeframe: int | None = None,
+    force: bool = False,
+) -> str:
     """Tendencia macro via EMA no timeframe configurado. BULLISH | BEARISH | NEUTRAL."""
     from orb_bot import config
 
-    if not getattr(config, "USE_MACRO_TREND_FILTER", False):
+    if not force and not getattr(config, "USE_MACRO_TREND_FILTER", False):
         return "NEUTRAL"
 
-    span = int(getattr(config, "MACRO_TREND_EMA_SPAN", 21))
-    count = int(getattr(config, "MACRO_TREND_BARS", 50))
-    tf = getattr(config, "MACRO_TREND_TIMEFRAME", None)
+    span = int(ema_span if ema_span is not None else getattr(config, "MACRO_TREND_EMA_SPAN", 21))
+    count = int(bars if bars is not None else getattr(config, "MACRO_TREND_BARS", 50))
+    tf = timeframe if timeframe is not None else getattr(config, "MACRO_TREND_TIMEFRAME", None)
     if tf is None:
         return "NEUTRAL"
 

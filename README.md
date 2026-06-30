@@ -12,6 +12,7 @@ Portfólio live com **8 bots** (6 famílias de estratégia, 5 instrumentos): **4
 | [`docs/BREAKOUT.md`](docs/BREAKOUT.md) | Breakout H1 GOLD |
 | [`docs/ORB.md`](docs/ORB.md) | ORB M15 US30Cash |
 | [`DOCUMENTATION.md`](DOCUMENTATION.md) | SMC Sniper v1.0 |
+| [`docs/MOMENTUM.md`](docs/MOMENTUM.md) | Momentum ETF long-only (Python nativo, fora do MT5) |
 
 ---
 

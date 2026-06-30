@@ -87,9 +87,12 @@ def build_slot(
         from orb_bot.engine import ORBEngine
         from orb_bot.profiles import apply as apply_orb
         from orb_bot.profiles import load as load_orb
+        from orb_bot.strategy import macro_settings_from_config
 
         profile = load_orb(profile_name)
         apply_orb(profile)
+        if profile_name != "us30_trend_h1":
+            print(f"[AVISO] ORB SaaS perfil legado '{profile_name}' — usar us30_trend_h1")
         pair = PairConfig(
             symbol=symbol,
             magic_number=magic,
@@ -98,7 +101,7 @@ def build_slot(
             max_positions=profile.MAX_TOTAL_POSITIONS,
             label=slug,
         )
-        engine = ORBEngine(terminal, pair=pair)
+        engine = ORBEngine(terminal, pair=pair, macro=macro_settings_from_config())
     elif kind == "smc":
         from smc_bot.engine import SMCEngine
         from smc_bot.profiles import apply as apply_smc

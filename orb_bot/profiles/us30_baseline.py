@@ -1,6 +1,6 @@
 """US30Cash ORB M15 — baseline v1.0 (grid / exploracao).
 
-NAO LOCKED. Ajustar apos grid IS 2025 + OOS 2026.
+NAO LOCKED. NAO usar em live — config legado; live = us30_trend_h1.
 """
 
 from orb_bot.profiles import core

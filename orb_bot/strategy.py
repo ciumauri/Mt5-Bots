@@ -33,9 +33,29 @@ class DayState:
     box_bars: list = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class MacroTrendSettings:
+    """Snapshot do filtro H1 — nao depende de orb_bot.config mutavel em runtime."""
+
+    enabled: bool = False
+    ema_span: int = 21
+    bars: int = 50
+    timeframe: int | None = None
+
+
+def macro_settings_from_config() -> MacroTrendSettings:
+    return MacroTrendSettings(
+        enabled=bool(getattr(config, "USE_MACRO_TREND_FILTER", False)),
+        ema_span=int(getattr(config, "MACRO_TREND_EMA_SPAN", 21)),
+        bars=int(getattr(config, "MACRO_TREND_BARS", 50)),
+        timeframe=getattr(config, "MACRO_TREND_TIMEFRAME", None),
+    )
+
+
 class ORBStrategy:
-    def __init__(self, terminal):
+    def __init__(self, terminal, macro: MacroTrendSettings | None = None):
         self.terminal = terminal
+        self._macro = macro or macro_settings_from_config()
         self._last_bar: dict[str, int] = {}
         self._days: dict[str, DayState] = {}
 
@@ -259,10 +279,18 @@ class ORBStrategy:
         return sl, tp
 
     def _macro_allows(self, symbol: str, direction: str, bar_time: int) -> bool:
-        if not getattr(config, "USE_MACRO_TREND_FILTER", False):
+        if not self._macro.enabled:
             return True
-        trend = macro_trend(self.terminal, symbol, as_of=bar_datetime(bar_time))
-        span = getattr(config, "MACRO_TREND_EMA_SPAN", 21)
+        trend = macro_trend(
+            self.terminal,
+            symbol,
+            as_of=bar_datetime(bar_time),
+            ema_span=self._macro.ema_span,
+            bars=self._macro.bars,
+            timeframe=self._macro.timeframe,
+            force=True,
+        )
+        span = self._macro.ema_span
         if direction == "sell" and trend == "BULLISH":
             print(
                 f"[ORB FILTRO] SELL bloqueado — H1 BULLISH (EMA{span}) "

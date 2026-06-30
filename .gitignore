@@ -22,3 +22,7 @@ saas/*.egg-info/
 saas/web/node_modules/
 saas/web/dist/
 saas/web/.astro/
+
+# Momentum ETF (cache local)
+momentum_bot/data/
+momentum_bot/.venv/

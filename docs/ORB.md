@@ -180,10 +180,10 @@ Portfólio agregado:
 
 ```python
 # portfolio/sniper_locked.py
-("orb", "us30_locked", 1.0),
+("orb", "us30_trend_h1", 1.0),
 ```
 
-`ORBEngine` roda no loop unificado de `live_portfolio.py` com magic 90005 isolado.
+`ORBEngine` roda no loop unificado de `live_portfolio.py` com magic 90005 isolado e filtro EMA21 H1.
 
 ---
 

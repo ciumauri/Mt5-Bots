@@ -244,6 +244,6 @@ INSERT INTO public.bot_catalog (slug, kind, profile_name, symbol_default, magic_
     ('didi_eurusd', 'didi', 'eurusd_v14_strict', 'EURUSD', 90002, 1.00, 'LAB'),
     ('didi_audusd', 'didi', 'audusd_v14_strict', 'AUDUSD', 90003, 1.00, 'LAB'),
     ('breakout_gold', 'breakout', 'gold_locked', 'GOLD', 90004, 1.00, 'FULL'),
-    ('orb_us30', 'orb', 'us30_locked', 'US30Cash', 90005, 1.00, 'MONITOR'),
+    ('orb_us30', 'orb', 'us30_trend_h1', 'US30Cash', 90005, 1.00, 'MONITOR'),
     ('smc_usdjpy', 'smc', 'usdjpy_locked', 'USDJPY', 90011, 0.50, 'MONITOR')
 ON CONFLICT (slug) DO NOTHING;

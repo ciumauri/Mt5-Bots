@@ -10,18 +10,28 @@ from orb_bot.helpers import (
     minutes_of_day,
     pos_exists,
 )
-from orb_bot.strategy import ORBStrategy, Signal
+from orb_bot.strategy import ORBStrategy, Signal, MacroTrendSettings, macro_settings_from_config
 
 
 class ORBEngine:
-    def __init__(self, terminal, symbols=None, pair=None):
+    def __init__(self, terminal, symbols=None, pair=None, macro: MacroTrendSettings | None = None):
         self.terminal = terminal
         self.pair = pair
         self.magic = pair.magic_number if pair else config.MAGIC_NUMBER
         self.risk_percent = pair.risk_percent if pair else config.RISK_PERCENT
         self.symbols = symbols or ([pair.symbol] if pair else config.SYMBOLS)
-        self.strategy = ORBStrategy(terminal)
+        self._macro = macro or macro_settings_from_config()
+        self._bot_version = getattr(config, "BOT_VERSION", "ORB")
+        self.strategy = ORBStrategy(terminal, macro=self._macro)
         self.trades: dict[str, CTrade] = {}
+        if self._macro.enabled:
+            print(
+                f"[ORB INIT] {self._bot_version} | filtro EMA{self._macro.ema_span} H1=ON"
+            )
+        else:
+            print(
+                f"[ORB INIT] {self._bot_version} | AVISO filtro H1=OFF — perfil legado, nao usar em live"
+            )
 
     def _trade(self, symbol: str) -> CTrade:
         if symbol not in self.trades:

@@ -41,6 +41,7 @@ from mt5_connect import connect_mt5, server_now
 from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
 from orb_bot.profiles import load as load_orb
+from orb_bot.strategy import macro_settings_from_config
 from smc_bot.engine import SMCEngine
 from smc_bot.profiles import apply as apply_smc
 from smc_bot.profiles import load as load_smc
@@ -97,7 +98,12 @@ def _load_portfolio() -> list[SniperSlot]:
             profile = load_orb(profile_name)
             apply_orb(profile)
             pair = from_profile(profile, risk_percent=risk)
-            engine = ORBEngine(mt5, pair=pair)
+            macro = macro_settings_from_config()
+            if profile_name != "us30_trend_h1":
+                print(
+                    f"[AVISO] ORB perfil legado '{profile_name}' — live deve usar us30_trend_h1"
+                )
+            engine = ORBEngine(mt5, pair=pair, macro=macro)
         elif kind == "smc":
             profile = load_smc(profile_name)
             apply_smc(profile)

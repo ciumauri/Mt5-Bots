@@ -1,7 +1,7 @@
 """US30Cash ORB M15 — LOCKED (IS/OOS + stress 4Y validado).
 
-NAO ALTERAR. Params: R15 MARKET_CLOSE RR2.0 vol=True.
-Grid STOP_ORDER rejeitado (OOS negativo).
+NAO ALTERAR params. NAO usar em live — substituido por us30_trend_h1 (filtro EMA21 H1).
+Mantido para backtest / validacao lab. Magic 90005 compartilhado — so um perfil live.
 """
 
 from orb_bot.profiles import core
