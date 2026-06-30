@@ -38,6 +38,7 @@ MAGIC_MAP: dict[int, tuple[str, str]] = {
     90015: ("cycles_v2", "GOLD"),
     90011: ("smc", "USDJPY"),
     90012: ("smc_lab", "USDJPY"),
+    90017: ("momentum", "ROTATION"),
     PROBE_MAGIC: ("probe", "TEST"),
 }
 
@@ -61,6 +62,10 @@ def _classify_exit(magic: int, out_deal, in_deal) -> str:
         ts = datetime.fromtimestamp(out_deal.time, tz=timezone.utc)
         if ts.hour == 23 and ts.minute < 10 and out_deal.reason == 3:
             return "EOD"
+    if magic == 90017:
+        c = (out_deal.comment or "").lower()
+        if "rebalance" in c or "rotation" in c or "momentum" in c:
+            return "REBALANCE"
     if out_deal.reason == 3:
         return "EXPERT"
     return "OTHER"
@@ -167,7 +172,7 @@ def _print_summary(rows: list[dict]) -> None:
         exit_str = ", ".join(f"{k}={v}" for k, v in sorted(exits.items()))
         print(f"  {bot}: {len(trades)} trades net={net:+.2f} [{exit_str}]")
 
-    print(f"\nFrota locked: {len(sniper_locked.SNIPERS)} snipers | probe magic={PROBE_MAGIC}")
+    print(f"\nFrota locked: {len(sniper_locked.SNIPERS)} snipers | momentum EA magic=90017 | probe magic={PROBE_MAGIC}")
 
 
 def main() -> None:

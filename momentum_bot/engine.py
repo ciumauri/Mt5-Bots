@@ -10,6 +10,7 @@ import pandas as pd
 import pandas_market_calendars as mcal
 
 from momentum_bot import config
+from momentum_bot.resample_freq import month_end_freq
 
 
 def _slippage_factor(rng: random.Random, *, mode: str, bps: float) -> float:
@@ -160,7 +161,7 @@ def run_custom_backtest(
             history.append((today, cash + mkt))
 
     daily_df = pd.DataFrame(history, columns=["Date", "Portfolio_Value"]).set_index("Date")
-    monthly_val = daily_df.resample("ME").last()
+    monthly_val = daily_df.resample(month_end_freq()).last()
 
     report = pd.DataFrame(index=monthly_val.index)
     report["Month End Portfolio Value"] = monthly_val["Portfolio_Value"]
@@ -170,7 +171,7 @@ def run_custom_backtest(
     report["Portfolio Monthly Return"] = report["Month End Portfolio Value"].pct_change()
 
     if config.BENCHMARK in daily_prices.columns:
-        spy_m = daily_prices[config.BENCHMARK].resample("ME").last()
+        spy_m = daily_prices[config.BENCHMARK].resample(month_end_freq()).last()
         report["SPY Monthly Return"] = spy_m.pct_change()
 
     report["Portfolio Cumulative Return"] = (1 + report["Portfolio Monthly Return"]).cumprod()

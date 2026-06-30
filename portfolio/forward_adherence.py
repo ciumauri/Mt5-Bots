@@ -46,6 +46,8 @@ class AdherenceReport:
 
 
 def _journal_slug(row: pd.Series) -> str | None:
+    if str(row.get("bot", "")) == "momentum":
+        return "momentum_xm"
     slug = SYMBOL_TO_SLUG.get(row.get("symbol"))
     if slug:
         return slug

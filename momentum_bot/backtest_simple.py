@@ -79,7 +79,7 @@ def print_summary(results: pd.DataFrame) -> None:
 
     final_strat = results["Strategy_Index"].iloc[-1]
     final_spy = results["SPY_Index"].iloc[-1]
-    print(f"Período: {results.index[0].date()} → {results.index[-1].date()} ({len(results)} meses)")
+    print(f"Periodo: {results.index[0].date()} -> {results.index[-1].date()} ({len(results)} meses)")
     print(f"Strategy total: {((final_strat / 100) - 1) * 100:.2f}%")
     print(f"SPY total:      {((final_spy / 100) - 1) * 100:.2f}%")
-    print(f"Alpha (índice): {final_strat - final_spy:.2f} pts")
+    print(f"Alpha (indice): {final_strat - final_spy:.2f} pts")

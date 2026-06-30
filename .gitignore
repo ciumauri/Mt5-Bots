@@ -25,4 +25,6 @@ saas/web/.astro/
 
 # Momentum ETF (cache local)
 momentum_bot/data/
+momentum_bot/data/xm/
+momentum_bot/data/xm_broad/
 momentum_bot/.venv/

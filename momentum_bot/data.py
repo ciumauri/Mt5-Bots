@@ -120,17 +120,34 @@ def filter_universe_by_coverage(
     *,
     min_coverage: float = 1.0,
 ) -> tuple[pd.DataFrame, pd.Timestamp]:
-    """Corte quando todos os ETFs têm dados (mitiga survivorship parcial)."""
+    """Corte quando cobertura minima e atingida (1.0 = todos os simbolos)."""
     coverage = df_monthly.notna().mean(axis=1)
     eligible = coverage[coverage >= min_coverage]
     if eligible.empty:
-        cutoff = df_monthly.index[df_monthly.notna().all(axis=1)][0]
+        full_rows = df_monthly.index[df_monthly.notna().all(axis=1)]
+        if len(full_rows) == 0:
+            cutoff = df_monthly.index[0]
+            cols = df_monthly.columns.tolist()
+        else:
+            cutoff = full_rows[0]
+            cols = df_monthly.loc[cutoff].dropna().index.tolist()
     else:
         cutoff = eligible.index[0]
+        cols = df_monthly.loc[cutoff].dropna().index.tolist()
 
-    cols = df_monthly.loc[cutoff].dropna().index.tolist()
     filtered = df_monthly[cols].loc[cutoff:].copy()
     return filtered, pd.Timestamp(cutoff)
+
+
+def filter_symbols_min_history(
+    df_monthly: pd.DataFrame,
+    *,
+    min_months: int = 24,
+) -> pd.DataFrame:
+    """Mantem colunas com pelo menos min_months de fechamentos validos."""
+    counts = df_monthly.notna().sum()
+    keep = counts[counts >= min_months].index.tolist()
+    return df_monthly[keep].copy()
 
 
 def monthly_returns(df_monthly: pd.DataFrame) -> pd.DataFrame:

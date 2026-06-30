@@ -11,7 +11,7 @@ Este arquivo documenta **todas as estratégias de produção e laboratório** do
 | **`docs/BREAKOUT.md`** | Handoff técnico Breakout H1 GOLD |
 | **`docs/ORB.md`** | Handoff técnico ORB M15 US30Cash |
 | **`DOCUMENTATION.md`** | Handoff técnico SMC Sniper v1.0 |
-| **`README.md`** | Visão geral do portfólio + comandos rápidos |
+| **`docs/MOMENTUM.md`** | Momentum XM broad — scan universo, export EA JSON, fadiga |
 
 Todos os scripts de produção rodam via:
 
@@ -49,6 +49,7 @@ Config central: `portfolio/sniper_locked.py`. Journal forward: `portfolio/forwar
 | Cycles v1 / A700 | 90008, 90009 | Substituído por **90015** (v2 vol-guard) |
 | Breakout vol-guard | 90013, 90014 | Lab — não promovidos |
 | Super Bot | — | Sem edge — referência histórica |
+| **Momentum XM broad** | **90017** | **EA MQL5 externo** — rotação top-10; journal via `forward_journal.py` |
 
 ---
 
@@ -73,6 +74,7 @@ No MetaTrader 5, cada bot usa um **Magic Number** único para isolar ordens e po
 | **90014** | Breakout lab | `gold_vol_guard_sp15` | GOLD | Não | Vol-guard spike 1,5× — laboratório |
 | **90015** | Cycles v2 | `gold_cycles_v2` | GOLD | Sim | A700 + vol-guard (spike 1,5×, teto ATR 1,25×) |
 | **90016** | Breakout lab | `gold_locked_be` | GOLD | Sim | Entrada idêntica ao 90004; ExitManager BE @ 2R |
+| **90017** | Momentum XM | `xm_broad` | **Multi** (top-10) | Forward | Rotação momentum 12m; Python → `momentum_target.json`; EA MQL5 |
 | **90999** | Probe | — | TEST | Não | Ordem mínima para validar execução MT5 |
 
 **Regra:** um magic = um perfil = um engine no portfólio. Nunca reutilizar um magic em produção com lógica diferente.
@@ -483,7 +485,45 @@ Mean reversion experimental. Grid search não encontrou combinação viável. Ma
 
 ---
 
-## 7. Estratégias rejeitadas na exploração
+## 7. Momentum XM Broad (`momentum_bot/`)
+
+Rotação **long-only momentum** em ~120 ativos XM (forex, derivativos, crypto, ações US/EU/BR/CA). **Fora do `live_portfolio.py`** — execução via **EA MQL5** que lê `momentum_target.json`.
+
+| Item | Valor |
+|------|-------|
+| Magic | **90017** |
+| Perfil | `momentum_bot/profiles/xm_broad.py` |
+| Top N | 10 equal-weight (10%) |
+| Holding | 3 meses (trimestral) |
+| Sinais | Python `./run_momentum_mt5.sh` → `MQL5/Files/momentum_target.json` |
+| Backtest | NB2 mensal + `backtest_oos.py` + `backtest_stress.py` |
+| Doc | `docs/MOMENTUM.md` |
+
+### Forward demo
+
+1. Anexar EA Momentum no gráfico (qualquer símbolo) com **magic 90017**.
+2. Rodar mensal/trimestral: `./run_momentum_mt5.sh` (atualiza JSON).
+3. Sincronizar journal:
+
+```bash
+./run_momentum_mt5.sh --forward
+```
+
+Ou passo a passo: `export-only` → `export_validation.py` → `monitor_momentum.py --sync-journal` → `dq_governance.py --sync-journal`.
+
+Trades com magic **90017** aparecem como `bot=momentum` no CSV `Reports/forward_journal.csv`. Governança DQ: `portfolio/promotion_criteria.py` (slug `momentum_xm`).
+
+### Comandos
+
+```bash
+./run.sh momentum_bot/discover_xm.py --refresh --max-total 120
+./run_momentum_mt5.sh --fatigue
+./run_momentum_mt5.sh --export-only
+```
+
+---
+
+## 8. Estratégias rejeitadas na exploração
 
 | Bot | Par(es) | Motivo |
 |-----|---------|--------|
@@ -501,10 +541,13 @@ Mean reversion experimental. Grid search não encontrou combinação viável. Ma
 ```bash
 ./run.sh live_portfolio.py --check   # valida MT5 + perfis; não envia ordens
 ./run.sh live_portfolio.py           # loop live (Algo Trading ON)
+### Forward journal (inclui momentum 90017)
+
+```bash
 ./run.sh portfolio/forward_journal.py --days 7   # journal de deals por magic
 ```
 
-Config: `portfolio/sniper_locked.py`:
+Config: `portfolio/sniper_locked.py` (8 snipers no `live_portfolio.py`):
 
 | Slot | kind | profile | Risco |
 |------|------|---------|-------|
@@ -549,9 +592,10 @@ Relatórios HTML em `Reports/` (gitignored).
 | Frota demo (8 bots) | Ativa via `live_portfolio.py` |
 | Locked @ 1% (90002–90005 exc. labs) | Didi×2, Breakout 90004, ORB 90005 |
 | Labs @ 0,5% (90012, 90015, 90016 + SMC 90011 forward) | Forward test em paralelo |
+| Momentum XM broad (90017) | Forward demo — EA externo, journal ativo |
 | SMC EUR/GOLD (90006/90007) | Fora do live — lab offline |
 | Cycles A700 (90009) | Retirado — substituído por 90015 |
-| `live_portfolio.py --check` | OK |
+| Momentum XM (90017) | Forward demo via EA MQL5 + `forward_journal.py` |
 | Alterar perfis LOCKED | Exige novo ciclo IS/OOS + stress |
 
 ---

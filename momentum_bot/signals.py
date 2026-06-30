@@ -16,7 +16,14 @@ def assign_ranks(df_returns: pd.DataFrame) -> pd.DataFrame:
 
 
 def get_top_etfs(df_ranks: pd.DataFrame, top_n: int = 10) -> pd.Series:
-    return df_ranks.apply(lambda x: x.nsmallest(top_n).index.tolist(), axis=1)
+    def _pick(row: pd.Series) -> list[str]:
+        valid = row.dropna()
+        if valid.empty:
+            return []
+        k = min(top_n, len(valid))
+        return valid.nsmallest(k).index.tolist()
+
+    return df_ranks.apply(_pick, axis=1)
 
 
 def build_signals(df_monthly: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:

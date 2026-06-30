@@ -12,7 +12,7 @@ Portfólio live com **8 bots** (6 famílias de estratégia, 5 instrumentos): **4
 | [`docs/BREAKOUT.md`](docs/BREAKOUT.md) | Breakout H1 GOLD |
 | [`docs/ORB.md`](docs/ORB.md) | ORB M15 US30Cash |
 | [`DOCUMENTATION.md`](DOCUMENTATION.md) | SMC Sniper v1.0 |
-| [`docs/MOMENTUM.md`](docs/MOMENTUM.md) | Momentum ETF long-only (Python nativo, fora do MT5) |
+| [`docs/MOMENTUM.md`](docs/MOMENTUM.md) | Momentum ETF (Python) + Momentum XM (MT5 → EA JSON) |
 
 ---
 
@@ -223,6 +223,11 @@ A soma dos anos isolados no GOLD (~+$3.369) **≠** backtest contínuo (+$766). 
 ./run_momentum.sh all
 ./run_momentum.sh signal       # top-10 JSON (rebalance trimestral)
 ./run_momentum.sh backtest     # NB3 — default 3m holding, $1/trade
+
+# Momentum XM (Wine + MT5 → EA MQL5, magic 90017)
+./run_momentum_mt5.sh --forward          # export + DQ + monitor + journal
+./run_momentum_mt5.sh --fatigue          # scan + OOS + stress completo
+./run.sh momentum_bot/monitor_momentum.py --sync-journal
 ```
 
 ### Exploração (não produção)
@@ -244,11 +249,12 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 ├── orb_bot/
 ├── cycles_bot/                # Cycles Theory GOLD v2
 ├── smc_bot/
-├── momentum_bot/              # Momentum ETF US (fora MT5) — ./run_momentum.sh
+├── momentum_bot/              # Momentum ETF US + XM MT5 export
 ├── docs/BOTS.md               # Catálogo + registro 900xx
 ├── mt5_connect.py
 ├── run.sh
-├── run_momentum.sh            # Pipeline momentum (venv nativo)
+├── run_momentum.sh            # Pipeline momentum ETF (venv nativo)
+├── run_momentum_mt5.sh        # Momentum XM -> EA JSON (Wine)
 └── Reports/                   # HTML + journals (gitignored)
 ```
 
@@ -274,4 +280,4 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 - Python 3.10 (Wine): `MetaTrader5`, `strategytester5`
 - Credenciais em `.env`
 
-Scripts numerados (`5. main.py`, etc.) são material de curso; produção MT5 está em `didi_bot/`, `breakout_bot/`, `orb_bot/`, `cycles_bot/`, `smc_bot/` e `portfolio/`. Momentum ETF: `momentum_bot/` + `./run_momentum.sh`.
+Scripts numerados (`5. main.py`, etc.) são material de curso; produção MT5 está em `didi_bot/`, `breakout_bot/`, `orb_bot/`, `cycles_bot/`, `smc_bot/` e `portfolio/`. Momentum: `momentum_bot/` — ETF via `./run_momentum.sh`, XM via `./run_momentum_mt5.sh`.

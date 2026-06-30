@@ -1,10 +1,138 @@
-# Momentum ETF — Long-Only Rotation
+# Momentum — Long-Only Rotation
+
+Duas variantes no repo:
+
+| Variante | Mercado | Runner | Destino |
+|----------|---------|--------|---------|
+| **ETF US** | 58 ETFs (yfinance) | `./run_momentum.sh` | Rebalance manual / research |
+| **XM MT5** | ~120 ativos XM (scan liquidez) | `./run_momentum_mt5.sh` | **EA MQL5** via `momentum_target.json` |
+
+---
+
+## Momentum XM Broad (MT5 → EA MQL5) — **perfil recomendado**
+
+Python escaneia **~1.500 símbolos XM**, filtra por liquidez e monta universo diversificado:
+
+| Categoria | Cotas no scan |
+|-----------|---------------|
+| Forex | 20 |
+| Derivativos (índices/energia) | 17 |
+| Crypto | 15 |
+| Ações US | 35 |
+| Ações EU | 18 |
+| Ações Brasil | 8 |
+| Ações Canadá | 7 |
+
+### Parâmetros (`xm_broad`)
+
+| Parâmetro | Valor |
+|-----------|-------|
+| Universo | **120 símbolos** (scan `discover_xm.py`) |
+| Lookback | 12 meses |
+| Holding | 3 meses (trimestral) |
+| **Top N** | **10** (equal-weight 10% cada) |
+| Benchmark | US30Cash (fallback EU50Cash / GOLD) |
+| Magic EA | 90017 |
+| Painel efetivo | ~69 símbolos com D1 desde 2018 |
+
+### Comandos
+
+```bash
+# Scan universo XM (~15 min, cache em data/xm/universe_scan.json)
+./run.sh momentum_bot/discover_xm.py --refresh --max-total 120
+
+# Export + backtest NB2
+./run_momentum_mt5.sh --backtest
+
+# Pipeline completo de fadiga (scan + OOS + stress anual)
+./run_momentum_mt5.sh --fatigue
+
+# Testes individuais (usa cache .pkl)
+./run.sh momentum_bot/backtest_oos.py is2025 --profile xm_broad --use-cache
+./run.sh momentum_bot/backtest_oos.py oos2026 --profile xm_broad --use-cache
+./run.sh momentum_bot/backtest_stress.py --yearly --profile xm_broad --use-cache
+```
+
+### Validação fadiga (universo broad, NB2, jun/2026)
+
+| Período | Estratégia | US30Cash | Alpha | Veredito |
+|---------|------------|----------|-------|----------|
+| IS 2018–2024 | **+215%** | +76% | **+139 pp** | rejeitada MC* |
+| IS 2025 | **+22%** | +8% | **+14 pp** | **APROVADA** |
+| OOS 2026 YTD | −0,8% | +7% | −8 pp | amostra curta |
+
+Stress anual: **5 anos alpha+** / 4 alpha− (2021, 2023, 2026 fracos).
+
+\*Veredito institucional usa retornos mensais como pseudo-trades; MC DD 95% é conservador.
+
+### Sinal atual (top-10, rebalance jul/2026)
+
+Flex, HPEnterprise, Google, BarrickGold, Halliburton, Toronto-Dominion, BankofNovaScotia, GeneralMot, Vale, KinrossGold.
+
+### Forward demo + journal
+
+1. Anexar o **EA Momentum** no MT5 com **magic 90017** (comentarios: `MOMENTUM|BUY|rebalance`).
+2. Pipeline forward:
+   ```bash
+   ./run_momentum_mt5.sh --forward
+   ```
+3. Ou manualmente:
+   ```bash
+   ./run_momentum_mt5.sh --export-only
+   ./run.sh momentum_bot/export_validation.py
+   ./run.sh momentum_bot/monitor_momentum.py --sync-journal --days 30
+   ./run.sh portfolio/dq_governance.py --sync-journal
+   ```
+
+Trades magic **90017** → `bot=momentum` em `Reports/forward_journal.csv`. Tier DQ: `momentum_xm`.
+
+---
+
+## Momentum XM básico (legado `xm_rotation`)
+
+Perfil mínimo com 11 símbolos — útil para debug, **não** para produção.
+
+### Schema `momentum_mt5_v1` + arquivos
+
+```json
+{
+  "schema": "momentum_mt5_v1",
+  "top_n": 10,
+  "weight_each": 0.1,
+  "comprar": [{"symbol": "Google", "weight": 0.1}, ...],
+  "descartar": ["EURUSD", ...]
+}
+```
+
+```
+momentum_bot/
+├── discover_xm.py       # scan 1500+ simbolos XM
+├── universe_xm.py       # core + cache scan
+├── benchmark_xm.py      # fallback US30/EU50/GOLD
+├── data_mt5.py          # fetch D1 MT5
+├── export_ea.py         # pipeline -> JSON
+├── backtest_oos.py      # walk-forward IS/OOS
+├── backtest_stress.py   # stress anual
+├── profiles/xm_broad.py # perfil producao
+└── profiles/xm_rotation.py
+run_momentum_mt5.sh
+```
+
+**Requisitos:** MT5 aberto e logado (XM). Usa `./run.sh` (Wine Python).
+
+Cópias: `Reports/momentum_mt5_signal_YYYY-MM.json` + `MQL5/Files/momentum_target.json`
+
+Cache: `momentum_bot/data/xm/universe_scan.json`, `momentum_bot/data/xm_broad/*.pkl`
+
+---
+
+## Momentum ETF US (research / yfinance)
 
 Estratégia **Momentum Long-Only** (curso Digital Hub Insights): top-10 ETFs equal-weight, lookback 12 meses.
 
 **Módulo separado da frota MT5** — roda em Python nativo (`./run_momentum.sh`, não usa Wine).
 
-## Parâmetros locked (perfil recomendado)
+### Parâmetros locked (perfil recomendado)
 
 | Parâmetro | Valor | Notas |
 |-----------|-------|-------|

@@ -10,47 +10,31 @@ import json
 from datetime import datetime, timezone
 
 import pandas as pd
-import pandas_market_calendars as mcal
 
 from momentum_bot import config
 from momentum_bot.data import ensure_data_dir, load_top_etfs
+from momentum_bot.rebalance import suggested_rebalance as _suggested_rebalance
 
 
 def next_rebalance_date(signal_date: pd.Timestamp, exchange: str = config.EXCHANGE) -> str:
-    nyse = mcal.get_calendar(exchange)
-    days = nyse.schedule(start_date=signal_date, end_date=signal_date + pd.Timedelta(days=10))
-    if days.empty:
-        return signal_date.strftime("%Y-%m-%d")
-    idx = days.index.searchsorted(signal_date, side="right")
-    if idx < len(days.index):
-        return days.index[idx].strftime("%Y-%m-%d")
-    return days.index[-1].strftime("%Y-%m-%d")
+    """1º dia útil NYSE após sinal (preciso se pandas_market_calendars instalado)."""
+    try:
+        import pandas_market_calendars as mcal
 
-
-def _quarter_end_after(ts: pd.Timestamp) -> pd.Timestamp:
-    """Próximo fim de trimestre civil (Mar/Jun/Sep/Dez) >= ts."""
-    for year in range(ts.year, ts.year + 2):
-        for month in (3, 6, 9, 12):
-            candidate = pd.Timestamp(year=year, month=month, day=1) + pd.offsets.MonthEnd(0)
-            if candidate >= ts:
-                return candidate
-    return ts + pd.offsets.QuarterEnd(0)
+        nyse = mcal.get_calendar(exchange)
+        days = nyse.schedule(start_date=signal_date, end_date=signal_date + pd.Timedelta(days=10))
+        if days.empty:
+            return _suggested_rebalance(signal_date, 1)[0]
+        idx = days.index.searchsorted(signal_date, side="right")
+        if idx < len(days.index):
+            return days.index[idx].strftime("%Y-%m-%d")
+        return days.index[-1].strftime("%Y-%m-%d")
+    except ImportError:
+        return _suggested_rebalance(signal_date, 1)[0]
 
 
 def suggested_rebalance(signal_date: pd.Timestamp) -> tuple[str, str]:
-    """Data de rebalance e nota conforme HOLDING_MONTHS."""
-    holding = config.HOLDING_MONTHS
-    if holding <= 1:
-        return next_rebalance_date(signal_date), "mensal — 1º dia útil após fechamento do mês"
-
-    q_end = _quarter_end_after(signal_date)
-    if signal_date >= q_end - pd.Timedelta(days=5) and signal_date.month in (3, 6, 9, 12):
-        return next_rebalance_date(signal_date), f"trimestral — após fechamento {q_end.strftime('%Y-%m')}"
-
-    return (
-        next_rebalance_date(q_end),
-        f"trimestral — aguardar fechamento {q_end.strftime('%Y-%m')} (holding={holding}m)",
-    )
+    return _suggested_rebalance(signal_date, config.HOLDING_MONTHS)
 
 
 def run() -> dict:

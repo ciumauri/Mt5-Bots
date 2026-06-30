@@ -19,6 +19,7 @@ FLEET: dict[str, tuple[str, str, float]] = {
     "didi_audusd": ("didi", "AUDUSD", 1.0),
     "orb_us30": ("orb", "US30Cash", 1.0),
     "smc_usdjpy": ("smc", "USDJPY", 0.5),
+    "momentum_xm": ("momentum", "ROTATION", 1.0),
 }
 
 TIER_FULL = "FULL"
@@ -117,6 +118,13 @@ def _tier_logic(
             f"forward demo ativo ({forward_trades} trades net={forward_net:+.2f})",
         )
 
+    if slug == "momentum_xm" and forward_trades >= 1:
+        p.tier = TIER_MONITOR
+        p.risk_pct = 1.0
+        p.reasons.insert(0, f"forward momentum {forward_trades} trades net={forward_net:+.2f}")
+        if forward_trades >= 3 and forward_net > 0:
+            p.reasons.append("momentum: amostra forward positiva — acumular trimestres")
+
     return p
 
 
@@ -134,7 +142,11 @@ def evaluate_fleet(
     symbol_to_slug = {v[1]: k for k, v in FLEET.items()}
     if not forward.empty:
         for _, row in forward.iterrows():
-            slug = symbol_to_slug.get(row["symbol"])
+            bot = str(row.get("bot", ""))
+            if bot == "momentum":
+                slug = "momentum_xm"
+            else:
+                slug = symbol_to_slug.get(row["symbol"])
             if not slug:
                 continue
             n, net = slug_forward.get(slug, (0, 0.0))
