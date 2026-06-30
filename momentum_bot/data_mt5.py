@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
-from pathlib import Path
 
 import MetaTrader5 as mt5
 import pandas as pd
@@ -16,21 +14,6 @@ from momentum_bot.universe_xm import all_symbols
 
 _D1_BARS_FALLBACK = 120_000
 MIN_D1_BARS = 60
-
-
-def mt5_files_dir() -> Path:
-    """Pasta MQL5/Files do terminal conectado (onde o EA lê JSON)."""
-    override = os.getenv("MT5_FILES_DIR", "").strip()
-    if override:
-        return Path(override)
-
-    info = mt5.terminal_info()
-    if info is None or not getattr(info, "data_path", None):
-        raise RuntimeError(
-            "MT5_FILES_DIR não definido e terminal_info().data_path indisponível. "
-            "Conecte o MT5 ou defina MT5_FILES_DIR no .env"
-        )
-    return Path(info.data_path) / "MQL5" / "Files"
 
 
 def _ensure_symbols(symbols: list[str]) -> list[str]:

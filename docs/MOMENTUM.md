@@ -5,11 +5,13 @@ Duas variantes no repo:
 | Variante | Mercado | Runner | Destino |
 |----------|---------|--------|---------|
 | **ETF US** | 58 ETFs (yfinance) | `./run_momentum.sh` | Rebalance manual / research |
-| **XM MT5** | ~120 ativos XM (scan liquidez) | `./run_momentum_mt5.sh` | **EA MQL5** via `momentum_target.json` |
+| **XM MT5** | ~120 ativos XM (scan liquidez) | `./run_momentum_mt5.sh` | **`live_portfolio.py`** (Python, magic 90017) |
 
 ---
 
-## Momentum XM Broad (MT5 → EA MQL5) — **perfil recomendado**
+## Momentum XM Broad (live Python) — **perfil recomendado**
+
+Roda na frota como Didi/Breakout/ORB: `MomentumEngine` em `live_portfolio.py`, rebalance trimestral equal-weight, journal magic **90017**.
 
 Python escaneia **~1.500 símbolos XM**, filtra por liquidez e monta universo diversificado:
 
@@ -32,12 +34,16 @@ Python escaneia **~1.500 símbolos XM**, filtra por liquidez e monta universo di
 | Holding | 3 meses (trimestral) |
 | **Top N** | **10** (equal-weight 10% cada) |
 | Benchmark | US30Cash (fallback EU50Cash / GOLD) |
-| Magic EA | 90017 |
+| Magic | 90017 |
 | Painel efetivo | ~69 símbolos com D1 desde 2018 |
 
 ### Comandos
 
 ```bash
+# Live na frota (igual Didi/Breakout/ORB)
+./run.sh live_portfolio.py --check
+./run.sh live_portfolio.py
+
 # Scan universo XM (~15 min, cache em data/xm/universe_scan.json)
 ./run.sh momentum_bot/discover_xm.py --refresh --max-total 120
 
@@ -71,14 +77,14 @@ Flex, HPEnterprise, Google, BarrickGold, Halliburton, Toronto-Dominion, BankofNo
 
 ### Forward demo + journal
 
-1. Anexar o **EA Momentum** no MT5 com **magic 90017** (comentarios: `MOMENTUM|BUY|rebalance`).
-2. Pipeline forward:
+1. Rodar `./run.sh live_portfolio.py` (rebalance automático; comments `MOMENTUM|BUY|rebalance`).
+2. Pipeline telemetria:
    ```bash
    ./run_momentum_mt5.sh --forward
    ```
 3. Ou manualmente:
    ```bash
-   ./run_momentum_mt5.sh --export-only
+   ./run_momentum_mt5.sh --cache-only
    ./run.sh momentum_bot/export_validation.py
    ./run.sh momentum_bot/monitor_momentum.py --sync-journal --days 30
    ./run.sh portfolio/dq_governance.py --sync-journal
@@ -88,40 +94,26 @@ Trades magic **90017** → `bot=momentum` em `Reports/forward_journal.csv`. Tier
 
 ---
 
-## Momentum XM básico (legado `xm_rotation`)
-
-Perfil mínimo com 11 símbolos — útil para debug, **não** para produção.
-
-### Schema `momentum_mt5_v1` + arquivos
-
-```json
-{
-  "schema": "momentum_mt5_v1",
-  "top_n": 10,
-  "weight_each": 0.1,
-  "comprar": [{"symbol": "Google", "weight": 0.1}, ...],
-  "descartar": ["EURUSD", ...]
-}
-```
+## Arquivos XM (lab + live)
 
 ```
 momentum_bot/
 ├── discover_xm.py       # scan 1500+ simbolos XM
-├── universe_xm.py       # core + cache scan
-├── benchmark_xm.py      # fallback US30/EU50/GOLD
-├── data_mt5.py          # fetch D1 MT5
-├── export_ea.py         # pipeline -> JSON
-├── backtest_oos.py      # walk-forward IS/OOS
-├── backtest_stress.py   # stress anual
-├── profiles/xm_broad.py # perfil producao
-└── profiles/xm_rotation.py
+├── universe_xm.py         # core + cache scan
+├── benchmark_xm.py        # fallback US30/EU50/GOLD
+├── data_mt5.py            # fetch D1 MT5
+├── build_cache_mt5.py     # cache .pkl + sinal JSON (lab)
+├── engine.py              # MomentumEngine live
+├── backtest_oos.py        # walk-forward IS/OOS
+├── backtest_stress.py     # stress anual
+└── profiles/xm_broad.py   # perfil producao
 run_momentum_mt5.sh
 ```
 
 **Requisitos:** MT5 aberto e logado (XM). Usa `./run.sh` (Wine Python).
 
-Cópias: `Reports/momentum_mt5_signal_YYYY-MM.json` + `MQL5/Files/momentum_target.json`
-
+Sinal lab: `Reports/momentum_mt5_signal_YYYY-MM.json`  
+Estado live: `momentum_bot/data/xm_broad/live_state.json`  
 Cache: `momentum_bot/data/xm/universe_scan.json`, `momentum_bot/data/xm_broad/*.pkl`
 
 ---

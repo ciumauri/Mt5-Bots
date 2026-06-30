@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Momentum XM — scan, export, fadiga, forward demo.
 #
-#   ./run_momentum_mt5.sh                      # export JSON -> EA
+#   ./run_momentum_mt5.sh                      # cache MT5 + sinal
 #   ./run_momentum_mt5.sh --backtest             # + NB2
 #   ./run_momentum_mt5.sh --fatigue            # scan + OOS + stress
-#   ./run_momentum_mt5.sh --forward            # export + validation DQ + monitor
-#   ./run_momentum_mt5.sh --export-only
+#   ./run_momentum_mt5.sh --forward            # cache + validation DQ + monitor
+#   ./run_momentum_mt5.sh --cache-only
 #   ./run_momentum_mt5.sh --refresh-universe
 
 set -euo pipefail
@@ -31,7 +31,7 @@ if [[ "$FATIGUE" -eq 1 ]]; then
   echo "=== [1/5] Scan universo XM ==="
   ./run.sh momentum_bot/discover_xm.py --refresh --max-total 120
   echo "=== [2/5] Export + backtest NB2 ==="
-  ./run.sh momentum_bot/export_ea.py --profile "$PROFILE" --backtest --refresh-universe "${EXTRA[@]}"
+  ./run.sh momentum_bot/build_cache_mt5.py --profile "$PROFILE" --backtest --refresh-universe "${EXTRA[@]}"
   echo "=== [3/5] ValidationExports DQ ==="
   ./run.sh momentum_bot/export_validation.py --profile "$PROFILE"
   echo "=== [4/5] Walk-forward ==="
@@ -41,8 +41,8 @@ if [[ "$FATIGUE" -eq 1 ]]; then
   echo "=== [5/5] Stress anual ==="
   ./run.sh momentum_bot/backtest_stress.py --yearly --profile "$PROFILE" --use-cache
 elif [[ "$FORWARD" -eq 1 ]]; then
-  echo "=== [1/4] Export JSON -> EA ==="
-  ./run.sh momentum_bot/export_ea.py --profile "$PROFILE" --export-only "${EXTRA[@]}"
+  echo "=== [1/4] Cache MT5 + sinal ==="
+  ./run.sh momentum_bot/build_cache_mt5.py --profile "$PROFILE" --cache-only "${EXTRA[@]}"
   echo "=== [2/4] ValidationExports ==="
   ./run.sh momentum_bot/export_validation.py --profile "$PROFILE"
   echo "=== [3/4] Monitor forward ==="
@@ -50,5 +50,5 @@ elif [[ "$FORWARD" -eq 1 ]]; then
   echo "=== [4/4] Governanca DQ ==="
   ./run.sh portfolio/dq_governance.py --sync-journal
 else
-  ./run.sh momentum_bot/export_ea.py --profile "$PROFILE" "${EXTRA[@]}"
+  ./run.sh momentum_bot/build_cache_mt5.py --profile "$PROFILE" "${EXTRA[@]}"
 fi

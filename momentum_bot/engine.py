@@ -1,181 +1,189 @@
-"""Motor event-driven NB3 — comissões, slippage, floor shares, log auditável."""
+"""Motor live Momentum — rebalance trimestral equal-weight via Python (magic 90017)."""
 
 from __future__ import annotations
 
-import random
+import json
+from datetime import date, datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-import pandas_market_calendars as mcal
+from strategytester5.trade_classes.Trade import CTrade
 
+from mt5_connect import server_now
 from momentum_bot import config
-from momentum_bot.resample_freq import month_end_freq
+from momentum_bot.helpers import (
+    account_equity,
+    bot_positions,
+    calc_equal_weight_volume,
+    count_bot_positions,
+    ensure_symbol,
+    position_volume,
+)
+from momentum_bot.live_rank import compute_top_picks
+from momentum_bot.profiles import apply as apply_profile
+from momentum_bot.rebalance import suggested_rebalance
 
 
-def _slippage_factor(rng: random.Random, *, mode: str, bps: float) -> float:
-    if mode == "random":
-        return 1.0 + rng.uniform(-bps / 10_000, bps / 10_000)
-    return 1.0 + bps / 10_000
-
-
-def run_custom_backtest(
-    monthly_picks: pd.Series,
-    daily_prices: pd.DataFrame,
-    *,
-    holding_period: int = config.HOLDING_MONTHS,
-    initial_capital: float = config.INITIAL_CAPITAL,
-    commission: float = config.COMMISSION_PER_TRADE,
-    exchange: str = config.EXCHANGE,
-    log_path: Path | None = None,
-    slippage_mode: str = "fixed",
-    slippage_bps: float = config.SLIPPAGE_BPS,
-    random_seed: int = config.RANDOM_SEED,
-) -> pd.DataFrame:
-    if monthly_picks.empty or daily_prices.empty:
-        print("Picks ou preços diários vazios.")
-        return pd.DataFrame()
-
-    rng = random.Random(random_seed)
-    log_file_path = log_path or config.TRADES_LOG
-    log_file_path.parent.mkdir(parents=True, exist_ok=True)
-
-    first_signal = monthly_picks.index[0]
-    start_trade_month = (first_signal + pd.DateOffset(months=1)).to_period("M").start_time
-    prices = daily_prices[daily_prices.index >= start_trade_month].copy()
-    if prices.empty:
-        return pd.DataFrame()
-
-    nyse = mcal.get_calendar(exchange)
-    all_trading_days = nyse.schedule(
-        start_date=prices.index.min(),
-        end_date=prices.index.max(),
-    ).index
-
-    rebalance_dates: set[pd.Timestamp] = set()
-    for signal_date in monthly_picks.index:
-        idx = all_trading_days.searchsorted(signal_date, side="right")
-        if idx < len(all_trading_days):
-            rebalance_dates.add(all_trading_days[idx])
-
-    cash = float(initial_capital)
-    holdings: dict[str, float] = {}
-    history: list[tuple[pd.Timestamp, float]] = [(prices.index[0], initial_capital)]
-    months_held = 0
-
-    with open(log_file_path, "w", encoding="utf-8") as log:
-        log.write(
-            f"Backtest Start: {prices.index[0].strftime('%Y-%m-%d')}, "
-            f"Capital: ${initial_capital:,.2f}\n\n"
+class MomentumEngine:
+    def __init__(self, terminal, *, pair, profile, universe: list[str] | None = None):
+        self.terminal = terminal
+        self.pair = pair
+        self.profile = profile
+        self.magic = pair.magic_number
+        self.universe = list(universe or getattr(profile, "SYMBOLS", []))
+        self.top_n = int(getattr(profile, "TOP_N", config.TOP_N))
+        self.holding_months = int(getattr(profile, "HOLDING_MONTHS", config.HOLDING_MONTHS))
+        self.comment_prefix = str(getattr(profile, "COMMENT_PREFIX", "MOMENTUM"))
+        self.state_path: Path = getattr(profile, "DATA_DIR", config.DATA_DIR) / "live_state.json"
+        self.trades: dict[str, CTrade] = {}
+        self._last_check_day: date | None = None
+        self._rank_cache_day: date | None = None
+        self._rank_cache: tuple[list[str], pd.Timestamp] | None = None
+        print(
+            f"[MOMENTUM INIT] {pair.label} | magic={self.magic} | "
+            f"universo={len(self.universe)} | top={self.top_n} | holding={self.holding_months}m"
         )
 
-        for today in prices.index[1:]:
-            if today in rebalance_dates and (months_held >= holding_period or months_held == 0):
-                months_held = 1
-                log.write(f"--- Rebalance: {today.strftime('%Y-%m-%d')} ---\n")
-
-                market_value = sum(
-                    shares * prices.loc[today, ticker]
-                    for ticker, shares in holdings.items()
-                    if ticker in prices.columns and pd.notna(prices.loc[today, ticker])
-                )
-                total_value = cash + market_value
-
-                lookup = today - pd.Timedelta(days=1)
-                valid_signals = monthly_picks.index[monthly_picks.index <= lookup]
-                if len(valid_signals) == 0:
-                    target_tickers: list[str] = []
-                else:
-                    latest = valid_signals[-1]
-                    raw = monthly_picks.get(latest, [])
-                    target_tickers = [
-                        t
-                        for t in raw
-                        if t in prices.columns and pd.notna(prices.loc[today, t])
-                    ]
-
-                if target_tickers:
-                    target_per = total_value / len(target_tickers)
-                    log.write(f"Portfolio ${total_value:,.2f} | {len(target_tickers)} ETFs @ ${target_per:,.2f}\n")
-
-                    current_val = {
-                        t: holdings.get(t, 0) * prices.loc[today, t]
-                        for t in holdings
-                        if t in prices.columns and pd.notna(prices.loc[today, t])
-                    }
-                    universe = set(holdings) | set(target_tickers)
-                    trades = {
-                        t: (target_per if t in target_tickers else 0.0) - current_val.get(t, 0.0)
-                        for t in universe
-                    }
-
-                    for ticker, trade_value in trades.items():
-                        if trade_value >= 0:
-                            continue
-                        price = prices.loc[today, ticker]
-                        if pd.isna(price) or price <= 0:
-                            continue
-                        slip = _slippage_factor(rng, mode=slippage_mode, bps=slippage_bps)
-                        exec_price = price * slip
-                        shares_to_sell = np.floor(abs(trade_value) / exec_price)
-                        shares_to_sell = min(shares_to_sell, holdings.get(ticker, 0))
-                        if shares_to_sell > 0:
-                            holdings[ticker] -= shares_to_sell
-                            if holdings[ticker] < 1e-6:
-                                del holdings[ticker]
-                            cash += shares_to_sell * exec_price - commission
-                            log.write(
-                                f"SELL {int(shares_to_sell)} {ticker} @ ${exec_price:,.2f} "
-                                f"comm ${commission:.2f} cash ${cash:,.2f}\n"
-                            )
-
-                    for ticker, trade_value in sorted(trades.items()):
-                        if trade_value <= 0:
-                            continue
-                        price = prices.loc[today, ticker]
-                        if pd.isna(price) or price <= 0:
-                            continue
-                        slip = _slippage_factor(rng, mode=slippage_mode, bps=slippage_bps)
-                        exec_price = price * slip
-                        affordable = (
-                            np.floor((cash - commission) / exec_price) if cash > commission else 0
-                        )
-                        target_shares = np.floor(trade_value / exec_price)
-                        shares_to_buy = min(target_shares, affordable)
-                        if shares_to_buy > 0:
-                            holdings[ticker] = holdings.get(ticker, 0) + shares_to_buy
-                            cash -= shares_to_buy * exec_price + commission
-                            log.write(
-                                f"BUY  {int(shares_to_buy)} {ticker} @ ${exec_price:,.2f} "
-                                f"comm ${commission:.2f} cash ${cash:,.2f}\n"
-                            )
-                    log.write("\n")
-            elif today in rebalance_dates:
-                months_held += 1
-
-            mkt = sum(
-                shares * prices.loc[today, ticker]
-                for ticker, shares in holdings.items()
-                if ticker in prices.columns and pd.notna(prices.loc[today, ticker])
+    def _trade(self, symbol: str) -> CTrade:
+        if symbol not in self.trades:
+            self.trades[symbol] = CTrade(
+                magic_number=self.magic,
+                deviation_points=self.pair.slippage,
+                filling_type_symbol=symbol,
+                terminal=self.terminal,
             )
-            history.append((today, cash + mkt))
+        return self.trades[symbol]
 
-    daily_df = pd.DataFrame(history, columns=["Date", "Portfolio_Value"]).set_index("Date")
-    monthly_val = daily_df.resample(month_end_freq()).last()
+    def _load_state(self) -> dict:
+        if not self.state_path.is_file():
+            return {}
+        try:
+            return json.loads(self.state_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return {}
 
-    report = pd.DataFrame(index=monthly_val.index)
-    report["Month End Portfolio Value"] = monthly_val["Portfolio_Value"]
-    report["Month Beginning Portfolio Value"] = (
-        report["Month End Portfolio Value"].shift(1).fillna(initial_capital)
-    )
-    report["Portfolio Monthly Return"] = report["Month End Portfolio Value"].pct_change()
+    def _save_state(self, state: dict) -> None:
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        self.state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
-    if config.BENCHMARK in daily_prices.columns:
-        spy_m = daily_prices[config.BENCHMARK].resample(month_end_freq()).last()
-        report["SPY Monthly Return"] = spy_m.pct_change()
+    def _months_since(self, iso_date: str, today: date) -> int:
+        last = pd.Timestamp(iso_date)
+        return (today.year - last.year) * 12 + (today.month - last.month)
 
-    report["Portfolio Cumulative Return"] = (1 + report["Portfolio Monthly Return"]).cumprod()
-    if "SPY Monthly Return" in report.columns:
-        report["SPY Cumulative Return"] = (1 + report["SPY Monthly Return"]).cumprod()
+    def _current_picks(self, today: date) -> tuple[list[str], pd.Timestamp]:
+        if self._rank_cache_day == today and self._rank_cache is not None:
+            return self._rank_cache
+        picks, signal_date = compute_top_picks(self.terminal, self.universe)
+        self._rank_cache_day = today
+        self._rank_cache = (picks, signal_date)
+        return picks, signal_date
 
-    return report.dropna()
+    def _should_rebalance(self, now: datetime, picks: list[str], signal_date: pd.Timestamp) -> bool:
+        _ = picks
+        today = now.date()
+        rebalance_date, _ = suggested_rebalance(signal_date, self.holding_months)
+        if today < pd.Timestamp(rebalance_date).date():
+            return False
+
+        state = self._load_state()
+        if state.get("last_rebalance_date") == today.isoformat():
+            return False
+
+        last_rb = state.get("last_rebalance_date")
+        if not last_rb:
+            return True
+
+        return self._months_since(last_rb, today) >= self.holding_months
+
+    def _set_symbol_volume(self, symbol: str, target_vol: float, *, buy_comment: str) -> None:
+        info = self.terminal.symbol_info(symbol)
+        vol_min = max(info.volume_min, getattr(config, "MIN_LOT", 0.01)) if info else 0.01
+        vol_step = info.volume_step if info else 0.01
+        current_vol = position_volume(self.terminal, symbol, self.magic)
+
+        if abs(target_vol - current_vol) < vol_step:
+            return
+
+        trade = self._trade(symbol)
+        for pos in [p for p in bot_positions(self.terminal, self.magic) if p.symbol == symbol]:
+            trade.position_close(pos.ticket)
+
+        if target_vol < vol_min:
+            return
+
+        if trade.buy(volume=target_vol, symbol=symbol, comment=buy_comment):
+            print(
+                f"[momentum] BUY {symbol} vol={target_vol:.2f} "
+                f"(antes {current_vol:.2f}) magic={self.magic}"
+            )
+        else:
+            print(f"[momentum] ERRO BUY {symbol}: {self.terminal.last_error()}")
+
+    def _rebalance(self, targets: list[str], *, signal_date: pd.Timestamp, today: date) -> None:
+        if not targets:
+            print("[momentum] rebalance ignorado — top-N vazio")
+            return
+
+        equity = account_equity(self.terminal)
+        if equity <= 0:
+            print("[momentum] rebalance ignorado — equity indisponível")
+            return
+
+        weight_each = 1.0 / len(targets)
+        target_notional = equity * weight_each
+        buy_comment = f"{self.comment_prefix}|BUY|rebalance"
+
+        for pos in bot_positions(self.terminal, self.magic):
+            if pos.symbol not in targets:
+                if self._trade(pos.symbol).position_close(pos.ticket):
+                    print(
+                        f"[momentum] SELL {pos.symbol} vol={pos.volume:.2f} "
+                        f"(fora do top-{self.top_n})"
+                    )
+                else:
+                    print(f"[momentum] ERRO fechar {pos.symbol}: {self.terminal.last_error()}")
+
+        for symbol in targets:
+            if not ensure_symbol(self.terminal, symbol):
+                continue
+            target_vol = calc_equal_weight_volume(self.terminal, symbol, target_notional)
+            self._set_symbol_volume(symbol, target_vol, buy_comment=buy_comment)
+
+        state = {
+            "last_rebalance_date": today.isoformat(),
+            "signal_month_end": signal_date.strftime("%Y-%m-%d"),
+            "targets": targets,
+            "equity_at_rebalance": round(equity, 2),
+            "updated_at": datetime.utcnow().isoformat() + "Z",
+        }
+        self._save_state(state)
+        print(
+            f"[momentum] rebalance {today} | {len(targets)} ativos @ {weight_each:.1%} | "
+            f"pos={count_bot_positions(self.terminal, self.magic)}"
+        )
+
+    def tick(self) -> None:
+        apply_profile(self.profile)
+
+        now = server_now(self.terminal, [self.pair.symbol, *self.universe[:3]])
+        today = now.date()
+        if today.weekday() >= 5:
+            return
+        if self._last_check_day == today:
+            return
+        self._last_check_day = today
+
+        try:
+            picks, signal_date = self._current_picks(today)
+        except Exception as exc:
+            print(f"[momentum] ranking falhou: {exc}")
+            return
+
+        if not self._should_rebalance(now, picks, signal_date):
+            return
+
+        print(
+            f"[momentum] rebalance devido | sinal={signal_date.date()} | "
+            f"picks={', '.join(picks)}"
+        )
+        self._rebalance(picks, signal_date=signal_date, today=today)

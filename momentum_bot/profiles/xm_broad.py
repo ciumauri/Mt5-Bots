@@ -15,13 +15,18 @@ STATUS = "forward_candidate"
 
 SYMBOLS = broad_symbols(max_total=120)
 BENCHMARK = DEFAULT_BENCHMARK
-BOT_VERSION = "Momentum XM Broad [MT5 -> EA JSON]"
+BOT_VERSION = "Momentum XM Broad [live Python]"
 
 LOOKBACK_MONTHS = 12
 HOLDING_MONTHS = 3
 HOLDING_MONTHS_LAB = 1
 TOP_N = 10
 RETURN_CAP = 0.75
+
+SLIPPAGE = 100
+MIN_LOT = 0.01
+MAX_LOT = 50.0
+USE_DYNAMIC_LOT = True
 
 # Universo parcial: nao exige 100% dos simbolos em cada mes
 MIN_COVERAGE = 0.35
@@ -38,10 +43,8 @@ RANDOM_SEED = 42
 
 MAGIC_NUMBER = 90017
 RISK_PERCENT = 1.0
-USE_DYNAMIC_LOT = True
-EA_COMMENT_PREFIX = "MOMENTUM"
+COMMENT_PREFIX = "MOMENTUM"
 
-EA_JSON_NAME = "momentum_target.json"
 REPORTS_DIR = core.REPORTS_DIR
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "xm_broad"
 PKL_DAILY = DATA_DIR / "df_prices_daily.pkl"

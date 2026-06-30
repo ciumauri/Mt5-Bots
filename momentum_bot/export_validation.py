@@ -55,7 +55,7 @@ def main() -> None:
     apply(load(args.profile))
 
     if not config.PKL_MONTHLY.is_file():
-        raise SystemExit(f"Cache ausente: {config.PKL_MONTHLY} — rode export_ea primeiro.")
+        raise SystemExit(f"Cache ausente: {config.PKL_MONTHLY} — rode build_cache_mt5 primeiro.")
 
     panel = pd.read_pickle(config.PKL_MONTHLY)
     _, _, top = build_signals(panel)

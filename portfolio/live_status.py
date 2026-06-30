@@ -80,6 +80,12 @@ def format_slot_status(slot, now: datetime) -> str:
         else:
             extra = "aguardando_CA"
         return f"{label} | Cycles {extra}"
+    if slot.kind == "momentum":
+        state = getattr(slot.engine, "_load_state", lambda: {})()
+        targets = state.get("targets") or []
+        last_rb = state.get("last_rebalance_date") or "nunca"
+        extra = f"top-{len(targets)} ultimo_rb={last_rb}"
+        return f"{label} | Momentum {extra}"
     return label
 
 

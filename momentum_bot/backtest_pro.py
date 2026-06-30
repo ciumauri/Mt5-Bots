@@ -12,7 +12,7 @@ import pandas as pd
 
 from momentum_bot import config
 from momentum_bot.data import daily_close_panel, ensure_data_dir, load_daily, load_top_etfs
-from momentum_bot.engine import run_custom_backtest
+from momentum_bot.backtest_engine import run_custom_backtest
 from momentum_bot.reports import build_tear_sheet, plot_equity_curve
 
 

@@ -224,8 +224,9 @@ A soma dos anos isolados no GOLD (~+$3.369) **≠** backtest contínuo (+$766). 
 ./run_momentum.sh signal       # top-10 JSON (rebalance trimestral)
 ./run_momentum.sh backtest     # NB3 — default 3m holding, $1/trade
 
-# Momentum XM (Wine + MT5 → EA MQL5, magic 90017)
-./run_momentum_mt5.sh --forward          # export + DQ + monitor + journal
+# Momentum XM (Wine + MT5 live Python, magic 90017)
+./run.sh live_portfolio.py --check
+./run_momentum_mt5.sh --forward          # cache + DQ + monitor + journal
 ./run_momentum_mt5.sh --fatigue          # scan + OOS + stress completo
 ./run.sh momentum_bot/monitor_momentum.py --sync-journal
 ```
@@ -239,7 +240,7 @@ Pares Didi testados com params v1.4 e **rejeitados**: GBPUSD, USDJPY, USDCAD, US
 ## Estrutura do repositório
 
 ```
-├── live_portfolio.py          # Portfólio unificado (8 bots)
+├── live_portfolio.py          # Portfólio unificado (9 bots)
 ├── portfolio/
 │   ├── sniper_locked.py       # Config frota live
 │   ├── forward_journal.py     # Journal por magic

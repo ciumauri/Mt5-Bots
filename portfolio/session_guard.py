@@ -51,10 +51,17 @@ def cancel_or_close_all(
     cache = trade_cache if trade_cache is not None else {}
     terminal = slot.terminal
 
-    orders = terminal.orders_get(symbol=slot.symbol) if hasattr(terminal, "orders_get") else None
+    all_symbols = slot.symbol in ("*", "")
+    if all_symbols:
+        orders = terminal.orders_get() if hasattr(terminal, "orders_get") else None
+        positions = terminal.positions_get() if hasattr(terminal, "positions_get") else None
+    else:
+        orders = terminal.orders_get(symbol=slot.symbol) if hasattr(terminal, "orders_get") else None
+        positions = (
+            terminal.positions_get(symbol=slot.symbol) if hasattr(terminal, "positions_get") else None
+        )
     if orders is None:
         orders = terminal.orders_get() or []
-    positions = terminal.positions_get(symbol=slot.symbol) if hasattr(terminal, "positions_get") else None
     if positions is None:
         positions = terminal.positions_get() or []
 
@@ -86,12 +93,20 @@ def cancel_or_close_all(
 
     from strategytester5.trade_classes.Trade import CTrade
 
-    key = (slot.magic, slot.symbol)
+    fill_symbol = slot.symbol
+    if all_symbols:
+        fill_symbol = (
+            bot_positions[0].symbol
+            if bot_positions
+            else (bot_orders[0].symbol if bot_orders else "EURUSD")
+        )
+
+    key = (slot.magic, fill_symbol if all_symbols else slot.symbol)
     if key not in cache:
         cache[key] = CTrade(
             magic_number=slot.magic,
             deviation_points=slot.slippage,
-            filling_type_symbol=slot.symbol,
+            filling_type_symbol=fill_symbol,
             terminal=terminal,
         )
     trade = cache[key]
@@ -103,7 +118,18 @@ def cancel_or_close_all(
 
     closed = 0
     for pos in bot_positions:
-        if trade.position_close(pos.ticket):
+        pos_trade = trade
+        if all_symbols and pos.symbol != fill_symbol:
+            pos_key = (slot.magic, pos.symbol)
+            if pos_key not in cache:
+                cache[pos_key] = CTrade(
+                    magic_number=slot.magic,
+                    deviation_points=slot.slippage,
+                    filling_type_symbol=pos.symbol,
+                    terminal=terminal,
+                )
+            pos_trade = cache[pos_key]
+        if pos_trade.position_close(pos.ticket):
             closed += 1
 
     print(

@@ -12,6 +12,7 @@ Bots:
   SMC Sniper M15  USDJPY  magic 90011  0.5%  (locked baseline)
   SMC Anti-Panic  USDJPY  magic 90012  0.5%  (lab intraday)
   Cycles Theory   GOLD    magic 90015  0.5%  (v2 vol-guard)
+  Momentum XM     MULTI   magic 90017  1%   (top-10 trimestral)
 """
 
 import argparse
@@ -37,6 +38,9 @@ from didi_bot.profiles import load as load_didi
 from cycles_bot.engine import CyclesEngine
 from cycles_bot.profiles import apply as apply_cycles
 from cycles_bot.profiles import load as load_cycles
+from momentum_bot.engine import MomentumEngine
+from momentum_bot.profiles import apply as apply_momentum
+from momentum_bot.profiles import load as load_momentum
 from mt5_connect import connect_mt5, server_now
 from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
@@ -114,6 +118,23 @@ def _load_portfolio() -> list[SniperSlot]:
             apply_cycles(profile)
             pair = from_profile(profile, risk_percent=risk)
             engine = CyclesEngine(mt5, pair=pair)
+        elif kind == "momentum":
+            profile = load_momentum(profile_name)
+            apply_momentum(profile)
+            pair = PairConfig(
+                symbol=profile.BENCHMARK,
+                magic_number=profile.MAGIC_NUMBER,
+                risk_percent=risk,
+                slippage=getattr(profile, "SLIPPAGE", 100),
+                max_positions=profile.TOP_N,
+                label=getattr(profile, "BOT_VERSION", "Momentum"),
+            )
+            engine = MomentumEngine(
+                mt5,
+                pair=pair,
+                profile=profile,
+                universe=list(profile.SYMBOLS),
+            )
         else:
             raise ValueError(f"kind desconhecido: {kind}")
         slots.append(SniperSlot(kind=kind, pair=pair, engine=engine))
@@ -138,7 +159,11 @@ def _preflight(slots: list[SniperSlot]) -> None:
     if account.trade_mode == 2:
         print("[AVISO] Conta REAL - forward test recomendado em DEMO primeiro.")
 
-    symbols = {s.pair.symbol for s in slots}
+    symbols: set[str] = set()
+    for slot in slots:
+        symbols.add(slot.pair.symbol)
+        if slot.kind == "momentum":
+            symbols.update(slot.engine.universe)
     for symbol in sorted(symbols):
         info = mt5.symbol_info(symbol)
         if info is None or not info.visible:
@@ -162,7 +187,8 @@ def _preflight(slots: list[SniperSlot]) -> None:
     print(
         "Didi: BE+trailing | Breakout GOLD: 90004 purista + 90016 BE@2R lab | "
         "ORB US30: NY R15 + EMA21 H1 | "
-        "SMC USDJPY: locked 90011 + anti_panic 90012 @0.5% | Cycles GOLD: v2 vol-guard 90015 @0.5%"
+        "SMC USDJPY: locked 90011 + anti_panic 90012 @0.5% | Cycles GOLD: v2 vol-guard 90015 @0.5% | "
+        "Momentum XM broad: top-10 trimestral 90017 @1%"
     )
     if getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", False):
         print(
@@ -200,16 +226,19 @@ def _print_dq_tiers() -> None:
 
 
 def _engine_slots(slots: list[SniperSlot]) -> list[EngineSlot]:
-    return [
-        EngineSlot(
-            name=f"{slot.kind}/{slot.pair.symbol}",
-            magic=slot.pair.magic_number,
-            symbol=slot.pair.symbol,
-            slippage=slot.pair.slippage,
-            terminal=mt5,
+    out: list[EngineSlot] = []
+    for slot in slots:
+        symbol = "*" if slot.kind == "momentum" else slot.pair.symbol
+        out.append(
+            EngineSlot(
+                name=f"{slot.kind}/{slot.pair.symbol}",
+                magic=slot.pair.magic_number,
+                symbol=symbol,
+                slippage=slot.pair.slippage,
+                terminal=mt5,
+            )
         )
-        for slot in slots
-    ]
+    return out
 
 
 def main() -> None:
@@ -234,7 +263,12 @@ def main() -> None:
         run_startup_probe(force=False)
 
     engine_slots = _engine_slots(slots)
-    portfolio_symbols = sorted({s.pair.symbol for s in slots})
+    portfolio_symbols: list[str] = []
+    for slot in slots:
+        portfolio_symbols.append(slot.pair.symbol)
+        if slot.kind == "momentum":
+            portfolio_symbols.extend(slot.engine.universe)
+    portfolio_symbols = sorted(set(portfolio_symbols))
     weekend_enabled = getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", True)
     heartbeat_secs = 0 if args.no_heartbeat else int(getattr(portfolio, "HEARTBEAT_SECONDS", 60))
     guard = default_guard()
