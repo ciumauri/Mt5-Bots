@@ -41,7 +41,7 @@ from cycles_bot.profiles import load as load_cycles
 from momentum_bot.engine import MomentumEngine
 from momentum_bot.profiles import apply as apply_momentum
 from momentum_bot.profiles import load as load_momentum
-from mt5_connect import connect_mt5, server_now
+from mt5_connect import broker_now, connect_mt5, server_now
 from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
 from orb_bot.profiles import load as load_orb
@@ -248,6 +248,10 @@ def main() -> None:
     connect_mt5()
     _preflight(slots)
 
+    for slot in slots:
+        if slot.kind == "momentum":
+            slot.engine.bootstrap_status()
+
     if args.check:
         _print_dq_tiers()
         print("[CHECK] Portfólio validado. Nenhuma ordem enviada.")
@@ -275,19 +279,9 @@ def main() -> None:
     cycle = 0
     last_heartbeat = time.monotonic()
 
-    if heartbeat_secs > 0:
-        now0 = server_now(mt5, portfolio_symbols)
-        print_heartbeat(
-            slots,
-            now0,
-            cycle=0,
-            guard_active=guard.is_weekend_active,
-            poll_seconds=portfolio.POLL_SECONDS,
-        )
-
     try:
         while True:
-            now = server_now(mt5, portfolio_symbols)
+            now = broker_now(mt5, portfolio_symbols)
             guard_active = not guard.monitor(engine_slots, now, enabled=weekend_enabled)
             if guard_active:
                 time.sleep(portfolio.POLL_SECONDS)

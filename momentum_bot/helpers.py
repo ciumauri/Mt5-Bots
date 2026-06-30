@@ -41,6 +41,13 @@ def account_equity(terminal) -> float:
     return float(account.equity)
 
 
+def market_ask(terminal, symbol: str) -> float | None:
+    tick = terminal.symbol_info_tick(symbol)
+    if tick is None or not tick.ask:
+        return None
+    return float(tick.ask)
+
+
 def calc_equal_weight_volume(terminal, symbol: str, target_notional: float) -> float:
     """Volume aproximado para notional alvo (equal-weight no rebalance)."""
     info = terminal.symbol_info(symbol)

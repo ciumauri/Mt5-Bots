@@ -1,7 +1,7 @@
 import os
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import MetaTrader5 as mt5
@@ -127,3 +127,17 @@ def server_now(terminal, symbols: tuple[str, ...] | list[str] | None = None) -> 
             return datetime.fromtimestamp(int(tick.time), tz=timezone.utc).replace(tzinfo=None)
 
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def server_utc_offset_hours() -> int:
+    """Deslocamento XM/EET em relacao ao tick UTC (padrao +3)."""
+    return int(os.getenv("MT5_SERVER_UTC_OFFSET_H", "3"))
+
+
+def broker_now(terminal, symbols: tuple[str, ...] | list[str] | None = None) -> datetime:
+    """Hora civil do servidor da corretora (XM ~ UTC+2/+3)."""
+    return server_now(terminal, symbols) + timedelta(hours=server_utc_offset_hours())
+
+
+def broker_today(terminal, symbols: tuple[str, ...] | list[str] | None = None) -> date:
+    return broker_now(terminal, symbols).date()
