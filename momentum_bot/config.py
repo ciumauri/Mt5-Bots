@@ -33,7 +33,7 @@ TRADES_LOG = DATA_DIR / "trades_log.txt"
 
 DECILE_LOOKBACKS = (1, 3, 6, 9, 12)
 
-# Live MT5: teto de margem livre usada no rebalance total (dividido entre top-N).
+# Live MT5: teto de margem do rebalance = % do EQUITY total (ex.: 30% de $10k = $3k).
 MAX_MARGIN_USAGE_PERCENT = 30.0
 
 # Stop de emergência por posição (queda % vs preço de abertura, antes do rebalance).

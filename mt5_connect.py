@@ -130,12 +130,12 @@ def server_now(terminal, symbols: tuple[str, ...] | list[str] | None = None) -> 
 
 
 def server_utc_offset_hours() -> int:
-    """Deslocamento XM/EET em relacao ao tick UTC (padrao +3)."""
-    return int(os.getenv("MT5_SERVER_UTC_OFFSET_H", "3"))
+    """Offset extra só se server_now vier em UTC puro (XM tick já é hora servidor → 0)."""
+    return int(os.getenv("MT5_SERVER_UTC_OFFSET_H", "0"))
 
 
 def broker_now(terminal, symbols: tuple[str, ...] | list[str] | None = None) -> datetime:
-    """Hora civil do servidor da corretora (XM ~ UTC+2/+3)."""
+    """Hora civil do servidor da corretora (igual server_now no MT5 live)."""
     return server_now(terminal, symbols) + timedelta(hours=server_utc_offset_hours())
 
 

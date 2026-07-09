@@ -54,6 +54,26 @@ def account_margin_free(terminal) -> float:
     return float(account.margin_free)
 
 
+def account_snapshot(terminal) -> dict[str, float]:
+    """Equity, margem usada e livre — para sizing e logs."""
+    account = terminal.account_info()
+    if account is None:
+        return {
+            "equity": 0.0,
+            "balance": 0.0,
+            "margin": 0.0,
+            "margin_free": 0.0,
+            "margin_level": 0.0,
+        }
+    return {
+        "equity": float(account.equity),
+        "balance": float(account.balance),
+        "margin": float(account.margin),
+        "margin_free": float(account.margin_free),
+        "margin_level": float(account.margin_level or 0.0),
+    }
+
+
 def market_ask(terminal, symbol: str) -> float | None:
     tick = terminal.symbol_info_tick(symbol)
     if tick is None or not tick.ask:
@@ -205,16 +225,16 @@ def margin_budget_per_asset(
     weight: float,
     *,
     max_margin_usage_percent: float | None = None,
-) -> tuple[float, float, float]:
-    """Retorna (margin_free, budget_total, budget_por_ativo) para o peso dado."""
-    margin_free = account_margin_free(terminal)
+) -> tuple[dict[str, float], float, float]:
+    """Orçamento de margem por ativo = % do equity (não da margem livre residual)."""
+    snap = account_snapshot(terminal)
     pct = (
         float(max_margin_usage_percent)
         if max_margin_usage_percent is not None
         else float(getattr(config, "MAX_MARGIN_USAGE_PERCENT", 30.0))
     )
-    budget_total = margin_free * (pct / 100.0)
-    return margin_free, budget_total, budget_total * weight
+    budget_total = snap["equity"] * (pct / 100.0)
+    return snap, budget_total, budget_total * weight
 
 
 def normalize_price(terminal, symbol: str, price: float) -> float:

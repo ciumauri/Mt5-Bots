@@ -105,6 +105,59 @@ class MomentumEngine:
             f"[momentum] bootstrap cache | top-{len(picks)} | "
             f"sinal={signal_date.date()} | prox_rb={rebalance_date}"
         )
+        self._adopt_existing_book()
+
+    def _held_symbols(self) -> set[str]:
+        return {p.symbol for p in bot_positions(self.terminal, self.magic)}
+
+    def _targets_satisfied(self, targets: list[str]) -> bool:
+        held = self._held_symbols()
+        return bool(targets) and set(targets) <= held
+
+    def _adopt_existing_book(self) -> None:
+        """Sincroniza estado com posições 90017 já abertas no broker."""
+        positions = bot_positions(self.terminal, self.magic)
+        if not positions:
+            return
+
+        oldest_ts = min(int(p.time) for p in positions)
+        open_date = datetime.utcfromtimestamp(oldest_ts).date().isoformat()
+        symbols = sorted(self._held_symbols())
+        state = self._load_state()
+        last_rb = state.get("last_rebalance_date")
+
+        if not last_rb:
+            state.update(
+                {
+                    "last_rebalance_date": open_date,
+                    "targets": symbols,
+                    "watch_targets": symbols,
+                    "adopted_from_book": True,
+                    "updated_at": datetime.utcnow().isoformat() + "Z",
+                }
+            )
+            self._save_state(state)
+            print(
+                f"[momentum] book existente adotado | pos={len(positions)} | "
+                f"ultimo_rb={open_date} | {', '.join(symbols)}"
+            )
+            return
+
+        if open_date < last_rb:
+            state.update(
+                {
+                    "last_rebalance_date": open_date,
+                    "targets": symbols,
+                    "watch_targets": symbols,
+                    "healed_rb_date": last_rb,
+                    "updated_at": datetime.utcnow().isoformat() + "Z",
+                }
+            )
+            self._save_state(state)
+            print(
+                f"[momentum] ultimo_rb corrigido {last_rb} -> {open_date} "
+                f"(abertura real das {len(positions)} pos)"
+            )
 
     def _trade(self, symbol: str) -> CTrade:
         if symbol not in self.trades:
@@ -419,22 +472,25 @@ class MomentumEngine:
         max_margin_pct = float(
             getattr(self.profile, "MAX_MARGIN_USAGE_PERCENT", config.MAX_MARGIN_USAGE_PERCENT)
         )
-        margin_free, margin_budget_total, margin_per_symbol = margin_budget_per_asset(
+        snap, margin_budget_total, margin_per_symbol = margin_budget_per_asset(
             self.terminal,
             weight_each,
             max_margin_usage_percent=max_margin_pct,
         )
         if margin_budget_total <= 0:
-            print("[momentum] rebalance ignorado — margem livre indisponível")
+            print("[momentum] rebalance ignorado — equity indisponível para sizing")
             return False
 
         print(
-            f"[momentum] sizing margin_free={margin_free:.2f} "
-            f"budget_total={margin_budget_total:.2f} ({max_margin_pct}% da margem livre) "
-            f"per_asset={margin_per_symbol:.2f} ({weight_each:.1%} x {len(targets)} ativos)"
+            f"[momentum] sizing equity={snap['equity']:.2f} saldo={snap['balance']:.2f} "
+            f"margem_usada={snap['margin']:.2f} margem_livre={snap['margin_free']:.2f} "
+            f"nivel={snap['margin_level']:.0f}% | "
+            f"budget_total={margin_budget_total:.2f} ({max_margin_pct}% equity) "
+            f"per_asset={margin_per_symbol:.2f} ({weight_each:.1%} x {len(targets)})"
         )
         buy_comment = f"{self.comment_prefix}|BUY|rebalance"
         opened = 0
+        skipped_margin = 0
 
         for symbol in targets:
             if symbol not in tradeable:
@@ -446,6 +502,7 @@ class MomentumEngine:
                     self.terminal, symbol, margin_per_symbol
                 )
                 if target_vol <= 0:
+                    skipped_margin += 1
                     print(
                         f"[momentum] skip {symbol} — margem insuficiente para lote minimo "
                         f"(budget={margin_per_symbol:.2f})"
@@ -465,6 +522,21 @@ class MomentumEngine:
             print(f"[momentum] rebalance falhou — 0 posicoes (tentativas ok={opened})")
             return False
 
+        if not self._targets_satisfied(targets):
+            missing = sorted(set(targets) - self._held_symbols())
+            print(
+                f"[momentum] rebalance incompleto — pos={pos_n} faltam={missing} "
+                f"(skips_margem={skipped_margin})"
+            )
+            return False
+
+        if opened == 0 and skipped_margin > 0:
+            print(
+                f"[momentum] rebalance adiado — carteira ok mas sem margem para ajustar "
+                f"(skips={skipped_margin})"
+            )
+            return False
+
         state = self._load_state()
         state.update(
             {
@@ -473,7 +545,8 @@ class MomentumEngine:
                 "targets": targets,
                 "watch_targets": targets,
                 "equity_at_rebalance": round(equity, 2),
-                "margin_free_at_rebalance": round(margin_free, 2),
+                "margin_free_at_rebalance": round(snap["margin_free"], 2),
+                "margin_used_at_rebalance": round(snap["margin"], 2),
                 "max_margin_usage_percent": max_margin_pct,
                 "updated_at": datetime.utcnow().isoformat() + "Z",
             }
@@ -488,6 +561,7 @@ class MomentumEngine:
     def tick(self) -> None:
         apply_profile(self.profile)
         self._heal_stale_rebalance_state()
+        self._adopt_existing_book()
 
         symbols = [self.pair.symbol, *self.universe[:3]]
         now = broker_now(self.terminal, symbols)
