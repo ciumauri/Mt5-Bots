@@ -82,6 +82,9 @@ def format_slot_status(slot, now: datetime) -> str:
         else:
             extra = "aguardando_CA"
         return f"{label} | Cycles {extra}"
+    if slot.kind == "momentum":
+        extra = slot.engine.status_line()
+        return f"{label} | Momentum {extra}"
     return label
 
 
@@ -103,5 +106,6 @@ def print_heartbeat(
         print(format_slot_status(slot, now))
     print(
         "[INFO] Zero trades e normal: bots sniper (~15-30/ano). "
-        "ORB so NY 16:30-20:00 | SMC so killzone NY | Didi/Breakout fecham H1."
+        "ORB so NY 16:30-20:00 | SMC so killzone NY | Didi/Breakout fecham H1. "
+        "Momentum: rebalance trimestral (risk ATR + emergencia)."
     )

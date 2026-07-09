@@ -2,7 +2,7 @@
 
 Didi EUR/AUD (90002/3) + Breakout GOLD (90004) + Breakout GOLD BE lab (90016)
 + ORB US30 trend H1 (90005) + SMC USDJPY locked (90011) + anti_panic lab (90012)
-+ Cycles GOLD v2 vol-guard (90015)
++ Cycles GOLD v2 vol-guard (90015) + Momentum XM broad (90017)
 Risco: 1% nos 4 primeiros locked; 0.5% nos labs (SMC, Cycles, Breakout BE).
 """
 
@@ -24,4 +24,5 @@ SNIPERS = (
     ("smc", "usdjpy_locked", 0.5),  # baseline forward test — magic 90011
     ("smc", "usdjpy_anti_panic", 0.5),  # lab sensor intraday — magic 90012
     ("cycles", "gold_cycles_v2", 0.5),  # vol-guard spike 1.5× + ATR 1.25× — magic 90015
+    ("momentum", "xm_broad", 1.0),  # rotação top-10 trimestral — magic 90017
 )
