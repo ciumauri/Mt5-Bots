@@ -44,7 +44,11 @@ def monitor_emergency_stops(
         return []
 
     closed: list[dict] = []
-    for pos in bot_positions(terminal, magic):
+    positions = bot_positions(terminal, magic)
+    if not positions:
+        return closed
+
+    for pos in positions:
         pct = position_change_percent(terminal, pos)
         if pct is None or pct > -max_drawdown_pct:
             continue

@@ -18,23 +18,26 @@ def ensure_symbol(terminal, symbol: str) -> bool:
     return True
 
 
-def count_bot_positions(terminal, magic: int) -> int:
+def count_bot_positions(terminal, magic: int) -> int | None:
     positions = terminal.positions_get()
     if positions is None:
-        return 0
+        return None
     return sum(1 for p in positions if p.magic == magic)
 
 
-def bot_positions(terminal, magic: int) -> list:
+def bot_positions(terminal, magic: int) -> list | None:
     positions = terminal.positions_get()
-    if not positions:
-        return []
+    if positions is None:
+        return None
     return [p for p in positions if p.magic == magic]
 
 
 def position_volume(terminal, symbol: str, magic: int) -> float:
+    positions = bot_positions(terminal, magic)
+    if not positions:
+        return 0.0
     total = 0.0
-    for p in bot_positions(terminal, magic):
+    for p in positions:
         if p.symbol == symbol:
             total += float(p.volume)
     return total

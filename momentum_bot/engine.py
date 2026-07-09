@@ -108,7 +108,10 @@ class MomentumEngine:
         self._adopt_existing_book()
 
     def _held_symbols(self) -> set[str]:
-        return {p.symbol for p in bot_positions(self.terminal, self.magic)}
+        positions = bot_positions(self.terminal, self.magic)
+        if not positions:
+            return set()
+        return {p.symbol for p in positions}
 
     def _targets_satisfied(self, targets: list[str]) -> bool:
         held = self._held_symbols()
@@ -116,7 +119,14 @@ class MomentumEngine:
 
     def _adopt_existing_book(self) -> None:
         """Sincroniza estado com posições 90017 já abertas no broker."""
+        from mt5_connect import terminal_ready
+
+        if not terminal_ready():
+            return
+
         positions = bot_positions(self.terminal, self.magic)
+        if positions is None:
+            return
         if not positions:
             return
 
@@ -366,11 +376,21 @@ class MomentumEngine:
         return self._months_since(last_rb, today) >= self.holding_months
 
     def _heal_stale_rebalance_state(self) -> None:
+        from mt5_connect import terminal_ready
+
+        if not terminal_ready():
+            return
+
         state = self._load_state()
         if not state.get("last_rebalance_date"):
             return
-        if count_bot_positions(self.terminal, self.magic) > 0:
+
+        pos_n = count_bot_positions(self.terminal, self.magic)
+        if pos_n is None:
             return
+        if pos_n > 0:
+            return
+
         state.pop("last_rebalance_date", None)
         state.pop("targets", None)
         self._save_state(state)
@@ -514,6 +534,9 @@ class MomentumEngine:
                 print(f"[momentum] ERRO rebalance {symbol}: {exc}")
 
         pos_n = count_bot_positions(self.terminal, self.magic)
+        if pos_n is None:
+            print("[momentum] rebalance adiado — IPC/posicoes indisponivel")
+            return False
         if pos_n == 0:
             state = self._load_state()
             state.pop("last_rebalance_date", None)
@@ -559,7 +582,12 @@ class MomentumEngine:
         return True
 
     def tick(self) -> None:
+        from mt5_connect import ensure_mt5_connected, terminal_ready
+
         apply_profile(self.profile)
+        if not terminal_ready() and not ensure_mt5_connected(quiet=True):
+            return
+
         self._heal_stale_rebalance_state()
         self._adopt_existing_book()
 
@@ -569,7 +597,10 @@ class MomentumEngine:
         if today.weekday() >= 5:
             return
 
-        if count_bot_positions(self.terminal, self.magic) > 0:
+        pos_n = count_bot_positions(self.terminal, self.magic)
+        if pos_n is None:
+            return
+        if pos_n > 0:
             self._ensure_atr_stops_on_open_positions()
             self._monitor_emergency_stops()
 

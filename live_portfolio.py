@@ -41,7 +41,7 @@ from cycles_bot.profiles import load as load_cycles
 from momentum_bot.engine import MomentumEngine
 from momentum_bot.profiles import apply as apply_momentum
 from momentum_bot.profiles import load as load_momentum
-from mt5_connect import connect_mt5, server_now
+from mt5_connect import connect_mt5, ensure_mt5_connected, server_now
 from orb_bot.engine import ORBEngine
 from orb_bot.profiles import apply as apply_orb
 from orb_bot.profiles import load as load_orb
@@ -285,6 +285,11 @@ def main() -> None:
 
     try:
         while True:
+            if not ensure_mt5_connected(quiet=True):
+                time.sleep(portfolio.POLL_SECONDS)
+                cycle += 1
+                continue
+
             now = server_now(mt5, portfolio_symbols)
             guard_active = not guard.monitor(engine_slots, now, enabled=weekend_enabled)
             if guard_active:

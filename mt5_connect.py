@@ -37,6 +37,8 @@ MT5_IPC_WAIT_S = int(os.getenv("MT5_IPC_WAIT_S", "120"))
 MT5_BROKER_WAIT_S = int(os.getenv("MT5_BROKER_WAIT_S", "90"))
 
 _MARGIN_MODE = {0: "Netting", 1: "Exchange", 2: "Hedge"}
+_IPC_ERROR_CODES = frozenset({-10001, -10002, -10003})
+_last_reconnect_log = 0.0
 
 
 def _try_ipc() -> bool:
@@ -109,6 +111,48 @@ def connect_mt5() -> None:
     account = mt5.account_info()
     mode = _MARGIN_MODE.get(account.margin_mode, account.margin_mode)
     print(f"Conectado: {account.login} @ {account.server} [{mode}]")
+
+
+def terminal_ready() -> bool:
+    """False se IPC caiu ou broker desconectou."""
+    info = mt5.terminal_info()
+    account = mt5.account_info()
+    return (
+        info is not None
+        and bool(info.connected)
+        and account is not None
+        and account.login == MT5_LOGIN
+    )
+
+
+def ensure_mt5_connected(*, quiet: bool = False) -> bool:
+    """Reconecta initialize+login após queda de IPC. Retorna True se operacional."""
+    global _last_reconnect_log
+    if terminal_ready():
+        return True
+
+    now = time.time()
+    if not quiet or (now - _last_reconnect_log) >= 30:
+        print("[MT5] IPC perdido — reconectando...")
+        _last_reconnect_log = now
+
+    try:
+        mt5.shutdown()
+    except Exception:
+        pass
+    time.sleep(2)
+
+    if not _try_ipc():
+        return False
+    if not mt5.login(MT5_LOGIN, MT5_PASSWORD, MT5_SERVER, timeout=60000):
+        if not quiet:
+            print(f"[MT5] login falhou: {mt5.last_error()}")
+        return False
+
+    if terminal_ready():
+        print("[MT5] reconectado.")
+        return True
+    return False
 
 
 _DEFAULT_SERVER_TIME_SYMBOLS = ("EURUSD", "USDJPY", "GOLD", "US30Cash", "AUDUSD")
