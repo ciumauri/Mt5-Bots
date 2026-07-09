@@ -2,7 +2,13 @@ from strategytester5.trade_classes.Trade import CTrade
 
 from breakout_bot import config
 from breakout_bot.exit_manager import ExitManager
-from breakout_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists
+from breakout_bot.helpers import (
+    calc_volume,
+    count_bot_positions,
+    ensure_symbol,
+    pos_exists,
+    send_market_deal,
+)
 from breakout_bot.profiles import apply as apply_profile
 from breakout_bot.strategy import BreakoutStrategy, Signal
 
@@ -63,26 +69,25 @@ class BreakoutEngine:
 
         sl_dist = abs(signal.entry - signal.sl)
         volume = calc_volume(self.terminal, signal.symbol, sl_dist, self.risk_percent)
-        trade = self._trade(signal.symbol)
+        tick = self.terminal.symbol_info_tick(signal.symbol)
+        if tick is None:
+            print(f"[ERRO] magic={self.magic} {signal.symbol}: sem quote")
+            return
 
-        if signal.direction == "buy":
-            ok = trade.buy(
-                volume=volume,
-                symbol=signal.symbol,
-                price=signal.entry,
-                sl=signal.sl,
-                tp=signal.tp,
-                comment=signal.comment,
-            )
-        else:
-            ok = trade.sell(
-                volume=volume,
-                symbol=signal.symbol,
-                price=signal.entry,
-                sl=signal.sl,
-                tp=signal.tp,
-                comment=signal.comment,
-            )
+        price = float(tick.ask if signal.direction == "buy" else tick.bid)
+        slippage = self.pair.slippage if self.pair else config.SLIPPAGE
+        ok, detail = send_market_deal(
+            self.terminal,
+            magic=self.magic,
+            direction=signal.direction,
+            volume=volume,
+            symbol=signal.symbol,
+            price=price,
+            sl=signal.sl,
+            tp=signal.tp,
+            comment=signal.comment,
+            slippage=slippage,
+        )
 
         if ok:
             print(
@@ -90,4 +95,4 @@ class BreakoutEngine:
                 f"vol={volume} sl={signal.sl:.5f} tp={signal.tp:.5f}"
             )
         else:
-            print(f"[ERRO] magic={self.magic} {signal.symbol}: {self.terminal.last_error()}")
+            print(f"[ERRO] magic={self.magic} {signal.symbol}: {detail}")

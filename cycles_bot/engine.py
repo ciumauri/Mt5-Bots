@@ -1,5 +1,7 @@
 from strategytester5.trade_classes.Trade import CTrade
 
+from mt5_connect import server_now
+
 from cycles_bot import config
 from cycles_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists
 from cycles_bot.strategy import CyclesStrategy, Signal
@@ -31,6 +33,11 @@ class CyclesEngine:
         for symbol in self.symbols:
             if not ensure_symbol(self.terminal, symbol):
                 continue
+
+            now = server_now(self.terminal)
+            session_date = now.date()
+            self.strategy.reset_day_if_needed(symbol, session_date)
+            self.strategy.sync_trades_today(symbol, self.magic, session_date)
 
             self._sync_position(symbol)
 

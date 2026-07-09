@@ -86,3 +86,69 @@ def ensure_symbol(terminal, symbol: str) -> bool:
         print(f"[{symbol}] symbol_select falhou: {terminal.last_error()}")
         return False
     return True
+
+
+def normalize_price(terminal, symbol: str, price: float) -> float:
+    info = terminal.symbol_info(symbol)
+    if info is None:
+        return price
+    return round(float(price), info.digits)
+
+
+def resolve_filling_type(terminal, symbol: str) -> int:
+    """Resolve bitmask SYMBOL_FILLING_* do broker para ORDER_FILLING_*."""
+    info = terminal.symbol_info(symbol)
+    if info is None:
+        return terminal.ORDER_FILLING_RETURN
+
+    mode = int(info.filling_mode)
+    # MQL5: FOK=1, IOC=2, RETURN=4 — frequentemente combinados (ex.: 3 = FOK|IOC).
+    if mode & 2:
+        return terminal.ORDER_FILLING_IOC
+    if mode & 1:
+        return terminal.ORDER_FILLING_FOK
+    if mode & 4:
+        return terminal.ORDER_FILLING_RETURN
+    return terminal.ORDER_FILLING_RETURN
+
+
+def send_market_deal(
+    terminal,
+    *,
+    magic: int,
+    direction: str,
+    volume: float,
+    symbol: str,
+    price: float,
+    sl: float,
+    tp: float,
+    comment: str,
+    slippage: int,
+) -> tuple[bool, str]:
+    """Market deal via order_send. Retorna (ok, detalhe_erro)."""
+    order_type = (
+        terminal.ORDER_TYPE_BUY if direction == "buy" else terminal.ORDER_TYPE_SELL
+    )
+    request = {
+        "action": terminal.TRADE_ACTION_DEAL,
+        "symbol": symbol,
+        "volume": float(volume),
+        "type": order_type,
+        "price": normalize_price(terminal, symbol, price),
+        "deviation": slippage,
+        "magic": magic,
+        "comment": comment[:31],
+        "type_time": terminal.ORDER_TIME_GTC,
+        "type_filling": resolve_filling_type(terminal, symbol),
+    }
+    if sl > 0:
+        request["sl"] = normalize_price(terminal, symbol, sl)
+    if tp > 0:
+        request["tp"] = normalize_price(terminal, symbol, tp)
+
+    result = terminal.order_send(request)
+    if result is None:
+        return False, f"order_send=None {terminal.last_error()}"
+    if result.retcode != terminal.TRADE_RETCODE_DONE:
+        return False, f"retcode={result.retcode} {result.comment}"
+    return True, ""

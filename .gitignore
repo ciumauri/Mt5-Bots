@@ -12,6 +12,10 @@ Reports/
 TradingHistory/
 ValidationExports/
 
+# Momentum — cache MT5, logs NB3, estado live (regenerável)
+momentum_bot/data/
+momentum_bot/.venv/
+
 # Credenciais locais
 .env
 

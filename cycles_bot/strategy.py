@@ -152,6 +152,8 @@ def _sl_tp(
 def try_open_trade(
     ctx: DayContext,
     row: dict,
+    *,
+    count_trade: bool = True,
 ) -> OpenTrade | None:
     state = ctx.state
     if ctx.open_trade is not None:
@@ -170,7 +172,8 @@ def try_open_trade(
         sl, tp = _sl_tp("buy", entry, state, is_virada=False)
         trade = OpenTrade("buy", entry, sl, tp, is_virada=False)
         ctx.open_trade = trade
-        state.trades_today += 1
+        if count_trade:
+            state.trades_today += 1
         return trade
 
     if state.gatilho_sell is not None and l <= state.gatilho_sell:
@@ -178,7 +181,8 @@ def try_open_trade(
         sl, tp = _sl_tp("sell", entry, state, is_virada=False)
         trade = OpenTrade("sell", entry, sl, tp, is_virada=False)
         ctx.open_trade = trade
-        state.trades_today += 1
+        if count_trade:
+            state.trades_today += 1
         return trade
 
     return None
@@ -318,6 +322,25 @@ class CyclesStrategy:
             self._ctx[symbol] = DayContext(state=ChannelState(session_date=session_date))
             self._pending_virada[symbol] = False
 
+    def sync_trades_today(self, symbol: str, magic: int, session_date: date) -> int:
+        """Conta entradas reais no broker — fonte de verdade para o limite diario."""
+        from datetime import datetime, time, timedelta
+
+        ctx = self._context(symbol)
+        start = datetime.combine(session_date, time(config.CA_OPEN_HOUR, config.CA_OPEN_MINUTE))
+        end = start + timedelta(days=1)
+
+        deals = self.terminal.history_deals_get(start, end)
+        if deals is None:
+            return ctx.state.trades_today
+
+        ctx.state.trades_today = sum(
+            1
+            for d in deals
+            if d.magic == magic and d.symbol == symbol and d.entry == 0
+        )
+        return ctx.state.trades_today
+
     def arm_virada(self, symbol: str) -> None:
         self._pending_virada[symbol] = True
 
@@ -361,7 +384,7 @@ class CyclesStrategy:
                 self._pending_virada[symbol] = False
                 return sig
 
-        trade = try_open_trade(ctx, r)
+        trade = try_open_trade(ctx, r, count_trade=False)
         if trade is None:
             return None
 
@@ -370,7 +393,6 @@ class CyclesStrategy:
         log_entry_setup(symbol, trade.direction, is_virada=trade.is_virada)
         reason, meta = vol_guard_reason(self.terminal, symbol, r, df)
         if reason is not None:
-            ctx.state.trades_today -= 1
             ctx.open_trade = None
             log_vol_reject(
                 symbol,
@@ -466,7 +488,6 @@ class CyclesStrategy:
         entry = _entry_from_trigger(direction, trigger, row)
         sl, tp = _sl_tp(direction, entry, state, is_virada=True)
         state.virada_usada = True
-        state.trades_today += 1
 
         tick = self.terminal.symbol_info_tick(symbol)
         if tick is None:

@@ -1,0 +1,36 @@
+"""Datas de rebalance — sem dependência de pandas_market_calendars."""
+
+from __future__ import annotations
+
+import pandas as pd
+
+
+def _next_business_day(ts: pd.Timestamp) -> str:
+    nxt = ts + pd.Timedelta(days=1)
+    while nxt.weekday() >= 5:
+        nxt += pd.Timedelta(days=1)
+    return nxt.strftime("%Y-%m-%d")
+
+
+def _quarter_end_after(ts: pd.Timestamp) -> pd.Timestamp:
+    for year in range(ts.year, ts.year + 2):
+        for month in (3, 6, 9, 12):
+            candidate = pd.Timestamp(year=year, month=month, day=1) + pd.offsets.MonthEnd(0)
+            if candidate >= ts:
+                return candidate
+    return ts + pd.offsets.QuarterEnd(0)
+
+
+def suggested_rebalance(signal_date: pd.Timestamp, holding_months: int = 3) -> tuple[str, str]:
+    """Data sugerida e nota (mensal ou trimestral)."""
+    if holding_months <= 1:
+        return _next_business_day(signal_date), "mensal - 1o dia util apos fechamento do mes"
+
+    q_end = _quarter_end_after(signal_date)
+    if signal_date >= q_end - pd.Timedelta(days=5) and signal_date.month in (3, 6, 9, 12):
+        return _next_business_day(signal_date), f"trimestral - apos fechamento {q_end.strftime('%Y-%m')}"
+
+    return (
+        _next_business_day(q_end),
+        f"trimestral - aguardar fechamento {q_end.strftime('%Y-%m')} (holding={holding_months}m)",
+    )
