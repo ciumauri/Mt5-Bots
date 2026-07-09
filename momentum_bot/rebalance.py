@@ -34,3 +34,14 @@ def suggested_rebalance(signal_date: pd.Timestamp, holding_months: int = 3) -> t
         _next_business_day(q_end),
         f"trimestral - aguardar fechamento {q_end.strftime('%Y-%m')} (holding={holding_months}m)",
     )
+
+
+def next_rebalance_after(last_rebalance_date: str, holding_months: int = 3) -> tuple[str, str]:
+    """Próximo rebalance após um ultimo_rb já executado no broker."""
+    last = pd.Timestamp(last_rebalance_date)
+    if holding_months <= 1:
+        nxt = last + pd.offsets.MonthBegin(1)
+        return _next_business_day(nxt - pd.Timedelta(days=1)), "mensal (+1m)"
+
+    due = last + pd.DateOffset(months=holding_months)
+    return due.strftime("%Y-%m-%d"), f"trimestral (+{holding_months}m)"

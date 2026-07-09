@@ -27,7 +27,7 @@ from momentum_bot.helpers import (
 )
 from momentum_bot.live_rank import compute_top_picks
 from momentum_bot.profiles import apply as apply_profile
-from momentum_bot.rebalance import suggested_rebalance
+from momentum_bot.rebalance import next_rebalance_after, suggested_rebalance
 from momentum_bot.risk_manager import monitor_emergency_stops
 
 
@@ -216,9 +216,24 @@ class MomentumEngine:
     def status_line(self) -> str:
         """Resumo para heartbeat (sem novo fetch MT5)."""
         state = self._load_state()
-        targets = state.get("targets") or state.get("watch_targets") or []
-        last_rb = state.get("last_rebalance_date") or "nunca"
-        prox_rb = state.get("suggested_rebalance") or "—"
+        held = state.get("targets") or []
+        watch = state.get("watch_targets") or held
+        last_rb = state.get("last_rebalance_date")
+
+        if last_rb:
+            prox_rb, prox_note = next_rebalance_after(last_rb, self.holding_months)
+        else:
+            raw_signal = state.get("signal_month_end")
+            if raw_signal:
+                prox_rb, prox_note = suggested_rebalance(
+                    pd.Timestamp(raw_signal), self.holding_months
+                )
+            else:
+                prox_rb, prox_note = "—", ""
+
+        pos_n = count_bot_positions(self.terminal, self.magic)
+        pos_txt = str(pos_n) if pos_n is not None else "?"
+
         risk_on = getattr(self.profile, "USE_EMERGENCY_STOP", config.USE_EMERGENCY_STOP)
         max_dd = getattr(
             self.profile,
@@ -233,11 +248,18 @@ class MomentumEngine:
         if risk_on:
             risk_parts.append(f"emerg=-{max_dd:.0f}%")
         risk_tag = f" | {' '.join(risk_parts)}" if risk_parts else ""
-        if last_rb == "nunca" and targets:
-            return f"top-{len(targets)} prox_rb={prox_rb} ultimo_rb=nunca{risk_tag}"
-        if targets:
-            return f"top-{len(targets)} ultimo_rb={last_rb} prox_rb={prox_rb}{risk_tag}"
-        return f"aguardando_scan prox_rb={prox_rb} ultimo_rb={last_rb}{risk_tag}"
+
+        carteira = f"pos={pos_txt}"
+        if watch:
+            carteira += f"/{len(watch)}"
+
+        if not last_rb:
+            return f"{carteira} prox_rb={prox_rb} ultimo_rb=nunca{risk_tag}"
+
+        rb_part = f"ultimo_rb={last_rb} prox_rb={prox_rb}"
+        if prox_note:
+            rb_part += f" ({prox_note})"
+        return f"{carteira} {rb_part}{risk_tag}"
 
     def _close_position(self, pos) -> bool:
         return bool(self._trade(pos.symbol).position_close(pos.ticket))
