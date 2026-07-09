@@ -38,6 +38,8 @@ MAGIC_MAP: dict[int, tuple[str, str]] = {
     90015: ("cycles_v2", "GOLD"),
     90011: ("smc", "USDJPY"),
     90012: ("smc_lab", "USDJPY"),
+    90017: ("momentum", "MULTI"),
+    90018: ("ha_trend", "US30Cash"),
     PROBE_MAGIC: ("probe", "TEST"),
 }
 

@@ -1,0 +1,33 @@
+"""GOLD D1 — Heiken Ashi trend (método Udemy: candle sem pavio).
+
+NAO LOCKED. Perfil alternativo para validação no ouro XM.
+"""
+
+from ha_trend_bot.profiles import core
+
+LOCKED = False
+STATUS = "exploratorio"
+
+MAGIC_NUMBER = 90018
+SYMBOL = "GOLD"
+SYMBOLS = [SYMBOL]
+BOT_VERSION = "HA Trend D1 GOLD [exploratorio]"
+
+TIMEFRAME = core.TIMEFRAME
+HA_LOOKBACK = core.HA_LOOKBACK
+WICK_TOLERANCE_POINTS = core.WICK_TOLERANCE_POINTS
+
+PERCENT_SL = 3.0
+PERCENT_TP = 9.0
+RR_RATIO = PERCENT_TP / PERCENT_SL
+
+USE_DYNAMIC_LOT = core.USE_DYNAMIC_LOT
+FIXED_LOT = core.FIXED_LOT
+RISK_PERCENT = core.RISK_PERCENT
+RISK_BASE_BALANCE = core.RISK_BASE_BALANCE
+MIN_LOT = core.MIN_LOT
+MAX_LOT = core.MAX_LOT
+MAX_TOTAL_POSITIONS = core.MAX_TOTAL_POSITIONS
+SLIPPAGE = core.SLIPPAGE
+POLL_SECONDS = core.POLL_SECONDS
+BACKTEST_RANGE = core.BACKTEST_RANGE

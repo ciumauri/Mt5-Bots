@@ -85,6 +85,9 @@ def format_slot_status(slot, now: datetime) -> str:
     if slot.kind == "momentum":
         extra = slot.engine.status_line()
         return f"{label} | Momentum {extra}"
+    if slot.kind == "ha_trend":
+        extra = slot.engine.status_line()
+        return f"{label} | HA {extra}"
     return label
 
 

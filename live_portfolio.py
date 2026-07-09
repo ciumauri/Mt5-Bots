@@ -13,6 +13,7 @@ Bots:
   SMC Anti-Panic  USDJPY  magic 90012  0.5%  (lab intraday)
   Cycles Theory   GOLD    magic 90015  0.5%  (v2 vol-guard)
   Momentum XM     MULTI   magic 90017  1%   (top-10 trimestral)
+  HA Trend D1     US30    magic 90018  0.5% (Heiken Ashi — opcional)
 """
 
 import argparse
@@ -38,6 +39,9 @@ from didi_bot.profiles import load as load_didi
 from cycles_bot.engine import CyclesEngine
 from cycles_bot.profiles import apply as apply_cycles
 from cycles_bot.profiles import load as load_cycles
+from ha_trend_bot.engine import HATrendEngine
+from ha_trend_bot.profiles import apply as apply_ha_trend
+from ha_trend_bot.profiles import load as load_ha_trend
 from momentum_bot.engine import MomentumEngine
 from momentum_bot.profiles import apply as apply_momentum
 from momentum_bot.profiles import load as load_momentum
@@ -129,6 +133,11 @@ def _load_portfolio() -> list[SniperSlot]:
                 profile=profile,
                 universe=list(profile.SYMBOLS),
             )
+        elif kind == "ha_trend":
+            profile = load_ha_trend(profile_name)
+            apply_ha_trend(profile)
+            pair = from_profile(profile, risk_percent=risk)
+            engine = HATrendEngine(mt5, pair=pair, profile=profile)
         else:
             raise ValueError(f"kind desconhecido: {kind}")
         slots.append(SniperSlot(kind=kind, pair=pair, engine=engine))
@@ -182,7 +191,8 @@ def _preflight(slots: list[SniperSlot]) -> None:
         "Didi: BE+trailing | Breakout GOLD: 90004 purista + 90016 BE@2R lab | "
         "ORB US30: NY R15 + EMA21 H1 | "
         "SMC USDJPY: locked 90011 + anti_panic 90012 @0.5% | Cycles GOLD: v2 vol-guard 90015 @0.5% | "
-        "Momentum XM broad: top-10 trimestral 90017 @1%"
+        "Momentum XM broad: top-10 trimestral 90017 @1% | "
+        "HA Trend D1: Heiken Ashi 90018 (opcional)"
     )
     if getattr(portfolio, "FORCE_WEEKEND_LIQUIDATION", False):
         print(
