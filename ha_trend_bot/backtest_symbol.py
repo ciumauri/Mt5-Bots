@@ -21,6 +21,15 @@ from ha_trend_bot.profiles import apply, load
 from mt5_connect import connect_mt5
 
 
+def _resolve_symbol(raw: str) -> str:
+    key = raw.upper().replace(" ", "")
+    if key in ("US30", "US30CASH"):
+        return "US30Cash"
+    if key == "GOLD":
+        return "GOLD"
+    return raw
+
+
 def main() -> None:
     from strategytester5.tester import StrategyTester
 
@@ -39,9 +48,7 @@ def main() -> None:
             i += 2
             continue
         if not args[i].startswith("-"):
-            symbol = args[i].upper()
-            if symbol == "US30":
-                symbol = "US30Cash"
+            symbol = _resolve_symbol(args[i])
         i += 1
 
     profile = load(profile_name)

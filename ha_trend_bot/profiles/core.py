@@ -22,7 +22,7 @@ HA_LOOKBACK = 10
 WICK_TOLERANCE_POINTS = 2
 
 BACKTEST_RANGE = {
-    "timeframe": "D1",
+    "timeframe": "Daily",
     "start_date": "01.01.2020",
     "end_date": "01.06.2026 00:00",
     "modelling": "Open price only",

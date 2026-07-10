@@ -53,7 +53,7 @@ def main() -> None:
     tester_config = {
         "bot_name": bot_name,
         "symbols": [symbol],
-        "timeframe": "D1",
+        "timeframe": "Daily",
         "start_date": start,
         "end_date": end,
         **{k: v for k, v in config.BACKTEST_RANGE.items() if k not in ("start_date", "end_date")},
