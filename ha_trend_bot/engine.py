@@ -43,7 +43,12 @@ class HATrendEngine:
         scan = self.strategy.last_scan(symbol)
         sl = float(getattr(config, "PERCENT_SL", 0))
         tp = float(getattr(config, "PERCENT_TP", 0))
-        return f"D1 scan={scan} sl={sl:.0f}% tp={tp:.0f}%"
+        tf = config.BACKTEST_RANGE.get("timeframe", "D1")
+        ema = ""
+        if getattr(config, "USE_MACRO_TREND_FILTER", False):
+            span = int(getattr(config, "MACRO_TREND_EMA_SPAN", 200))
+            ema = f" ema{span}=on"
+        return f"{tf} scan={scan}{ema} sl={sl:.1f}% tp={tp:.1f}%"
 
     def _execute(self, signal: Signal) -> None:
         pos_type = (

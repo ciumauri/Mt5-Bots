@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from ha_trend_bot import config
-from ha_trend_bot.helpers import get_rates, wick_tolerance
+from ha_trend_bot.helpers import get_rates, macro_trend, wick_tolerance
 
 
 @dataclass
@@ -79,8 +79,12 @@ class HATrendStrategy:
 
         alta_forte = (ha_c > ha_o) and abs(ha_l - ha_o) <= tol
         baixa_forte = (ha_c < ha_o) and abs(ha_h - ha_o) <= tol
+        trend = macro_trend(self.terminal, symbol)
 
         if alta_forte:
+            if trend == "BEARISH":
+                self._last_scan[symbol] = "verde_bloqueado_ema"
+                return None
             self._last_scan[symbol] = "verde_sem_pavio"
             entry = float(tick.ask)
             sl, tp = self._sl_tp_from_percent("buy", entry)
@@ -95,6 +99,9 @@ class HATrendStrategy:
             )
 
         if baixa_forte:
+            if trend == "BULLISH":
+                self._last_scan[symbol] = "vermelho_bloqueado_ema"
+                return None
             self._last_scan[symbol] = "vermelho_sem_pavio"
             entry = float(tick.bid)
             sl, tp = self._sl_tp_from_percent("sell", entry)

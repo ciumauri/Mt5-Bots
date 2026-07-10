@@ -2,7 +2,7 @@
 
   ./run.sh ha_trend_bot/live.py --check
   ./run.sh ha_trend_bot/live.py
-  ./run.sh ha_trend_bot/live.py --profile gold_d1_exploratory
+  ./run.sh ha_trend_bot/live.py --profile us30_h4_ema200
 """
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Heiken Ashi Trend bot isolado")
     p.add_argument(
         "--profile",
-        default="us30_d1_exploratory",
-        help="Perfil em ha_trend_bot/profiles/ (default: us30_d1_exploratory)",
+        default="us30_h4_ema200",
+        help="Perfil em ha_trend_bot/profiles/ (default: us30_h4_ema200)",
     )
     p.add_argument(
         "--check",

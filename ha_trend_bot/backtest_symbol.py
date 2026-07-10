@@ -39,7 +39,7 @@ def main() -> None:
             "Uso: ./run.sh ha_trend_bot/backtest_symbol.py SYMBOL [--profile NAME]"
         )
 
-    profile_name = "us30_d1_exploratory"
+    profile_name = "us30_h4_ema200"
     symbol = None
     i = 0
     while i < len(args):

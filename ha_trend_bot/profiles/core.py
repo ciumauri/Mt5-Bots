@@ -21,6 +21,12 @@ RR_RATIO = PERCENT_TP / PERCENT_SL
 HA_LOOKBACK = 10
 WICK_TOLERANCE_POINTS = 2
 
+# Filtro macro (EMA no preço real)
+USE_MACRO_TREND_FILTER = False
+MACRO_TREND_EMA_SPAN = 200
+MACRO_TREND_BARS = 220
+MACRO_TREND_TIMEFRAME = None  # None = mesmo TIMEFRAME do sinal
+
 BACKTEST_RANGE = {
     "timeframe": "Daily",
     "start_date": "01.01.2020",

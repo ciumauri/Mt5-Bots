@@ -64,6 +64,32 @@ def wick_tolerance(terminal, symbol: str) -> float:
     return float(info.point) * max(int(config.WICK_TOLERANCE_POINTS), 1)
 
 
+def macro_trend(terminal, symbol: str) -> str:
+    """Tendência macro via EMA no preço real. BULLISH | BEARISH | NEUTRAL."""
+    from ha_trend_bot import config
+
+    if not getattr(config, "USE_MACRO_TREND_FILTER", False):
+        return "NEUTRAL"
+
+    span = int(getattr(config, "MACRO_TREND_EMA_SPAN", 200))
+    count = int(getattr(config, "MACRO_TREND_BARS", span + 20))
+    tf = getattr(config, "MACRO_TREND_TIMEFRAME", None) or config.TIMEFRAME
+
+    need = max(count, span + 5)
+    df = get_rates(terminal, symbol, tf, need)
+    if df is None or len(df) < span:
+        return "NEUTRAL"
+
+    ema = df["close"].astype(float).ewm(span=span, adjust=False).mean()
+    price = float(df["close"].iloc[-1])
+    ema_val = float(ema.iloc[-1])
+    if price > ema_val:
+        return "BULLISH"
+    if price < ema_val:
+        return "BEARISH"
+    return "NEUTRAL"
+
+
 def calc_volume_from_percent_sl(
     terminal, symbol: str, entry: float, risk_percent: float | None = None
 ) -> float:
