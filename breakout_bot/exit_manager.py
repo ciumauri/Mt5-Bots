@@ -87,10 +87,11 @@ class ExitManager:
     def _breakeven_sl(self, pos, is_buy: bool) -> float:
         info = self.terminal.symbol_info(pos.symbol)
         point = info.point if info else 0.00001
-        buffer = point * 2
+        buffer = point * 5
+        # BE com miolo positivo — trava lucro mínimo, não deixa SL ainda no vermelho
         if is_buy:
-            return pos.price_open - buffer
-        return pos.price_open + buffer
+            return pos.price_open + buffer
+        return pos.price_open - buffer
 
     def _trailing_sl(self, pos, is_buy: bool, price: float) -> float | None:
         period = int(getattr(config, "ATR_PERIOD", 14))

@@ -3,7 +3,8 @@ from strategytester5.trade_classes.Trade import CTrade
 from mt5_connect import server_now
 
 from cycles_bot import config
-from cycles_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists
+from cycles_bot.exit_manager import ExitManager
+from cycles_bot.helpers import calc_volume, count_bot_positions, ensure_symbol, pos_exists, points_to_price
 from cycles_bot.strategy import CyclesStrategy, Signal
 
 
@@ -15,6 +16,7 @@ class CyclesEngine:
         self.risk_percent = pair.risk_percent if pair else config.RISK_PERCENT
         self.symbols = symbols or ([pair.symbol] if pair else config.SYMBOLS)
         self.strategy = CyclesStrategy(terminal)
+        self.exit_manager = ExitManager(terminal, magic_number=self.magic)
         self.trades: dict[str, CTrade] = {}
         self._had_position: dict[str, bool] = {}
 
@@ -30,6 +32,11 @@ class CyclesEngine:
         return self.trades[symbol]
 
     def tick(self) -> None:
+        if getattr(config, "USE_EXIT_MANAGER", False):
+            for symbol in self.symbols:
+                self._trade(symbol)
+            self.exit_manager.manage(self.trades)
+
         for symbol in self.symbols:
             if not ensure_symbol(self.terminal, symbol):
                 continue
@@ -79,6 +86,17 @@ class CyclesEngine:
             return
 
         sl_dist = abs(signal.entry - signal.sl)
+        info = self.terminal.symbol_info(signal.symbol)
+        min_sl_pts = float(getattr(config, "MIN_SL_POINTS", 0) or 0)
+        if min_sl_pts > 0 and info is not None:
+            min_dist = points_to_price(info, min_sl_pts)
+            if sl_dist < min_dist:
+                print(
+                    f"[CYCLES] SL muito curto ({sl_dist:.2f} < {min_dist:.2f}) — trade pulado "
+                    f"| {signal.comment}"
+                )
+                return
+
         volume = calc_volume(self.terminal, signal.symbol, sl_dist, self.risk_percent)
         trade = self._trade(signal.symbol)
 

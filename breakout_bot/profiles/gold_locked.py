@@ -8,7 +8,7 @@ import MetaTrader5 as mt5
 from breakout_bot.profiles import core
 
 LOCKED = True
-STATUS = "producao_validada"
+STATUS = "producao_exit_mgr"
 SYMBOL = "GOLD"
 SYMBOLS = ["GOLD"]
 
@@ -35,13 +35,21 @@ VALIDATION = {
 }
 
 MAGIC_NUMBER = 90004
-BOT_VERSION = "Breakout H1 GOLD [LOCKED]"
+BOT_VERSION = "Breakout H1 GOLD [LOCKED+BE/trail]"
 
 TIMEFRAME = mt5.TIMEFRAME_H1
 WINDOW = 18
 SHIFT = 3
 RR_RATIO = 3.0
 USE_VOLUME_FILTER = True
+
+# Saída: protege float 1R+ (mesmo entry locked; só SL móvel)
+USE_EXIT_MANAGER = True
+ENABLE_BREAKEVEN = True
+BE_RATIO = 1.0
+ENABLE_TRAILING = True
+TRAILING_AFTER_BE = True
+TRAILING_ATR_MULT = 1.5
 
 USE_DYNAMIC_LOT = core.USE_DYNAMIC_LOT
 RISK_PERCENT = core.RISK_PERCENT

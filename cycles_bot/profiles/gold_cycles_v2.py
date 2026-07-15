@@ -7,12 +7,12 @@ NAO LOCKED. Base: gold_cycles_a700.
 from cycles_bot.profiles import gold_cycles_a700 as base
 
 LOCKED = False
-STATUS = "laboratorio_v2_vol_guard"
+STATUS = "laboratorio_v2_exit_mgr"
 
 MAGIC_NUMBER = 90015
 SYMBOL = base.SYMBOL
 SYMBOLS = base.SYMBOLS
-BOT_VERSION = "Cycles Theory GOLD [A700 v2 vol-guard]"
+BOT_VERSION = "Cycles Theory GOLD [A700 v2 + BE/trail]"
 
 CA_OPEN_HOUR = base.CA_OPEN_HOUR
 CA_OPEN_MINUTE = base.CA_OPEN_MINUTE
@@ -31,6 +31,16 @@ USE_VOLUME_FILTER = True
 VOL_SPIKE_MIN = 1.5
 ATR_PERIOD = 14
 ATR_CEILING_RATIO = 1.25
+
+# Saída dinâmica — evita dar de volta 1.5R e fechar no full SL
+USE_EXIT_MANAGER = True
+ENABLE_BREAKEVEN = True
+BE_RATIO = 1.0
+ENABLE_TRAILING = True
+TRAILING_AFTER_BE = True
+TRAILING_ATR_MULT = 1.5
+TRAILING_TIMEFRAME = base.TIMEFRAME
+MIN_SL_POINTS = 80.0  # GOLD: evita vol absurdo quando SL ≈ entry
 
 USE_DYNAMIC_LOT = base.USE_DYNAMIC_LOT
 RISK_PERCENT = base.RISK_PERCENT
