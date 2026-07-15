@@ -23,6 +23,11 @@ EOD_MINUTE = 0
 VOLUME_LOOKBACK = 10
 NARROW_BOX_POINTS = 80.0
 MIN_BOX_POINTS = 0.0  # 0=off; se caixote < N pts, pula o dia (grid / lab)
+MAX_BOX_POINTS = 0.0  # 0=off; se caixote > N pts, pula o dia (abertura explosiva)
+BREAKOUT_BUFFER_POINTS = 0.0  # close precisa ultrapassar o box por N pts
+
+# SL: "mid" = meio do caixote (se largo); "extreme" = lado oposto do range
+SL_MODE = "mid"
 
 # Filtro de contexto macro (off no locked; ativar em perfil exploratorio)
 USE_MACRO_TREND_FILTER = False

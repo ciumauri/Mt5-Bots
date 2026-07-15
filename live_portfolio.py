@@ -8,7 +8,7 @@ Bots:
   Didi v1.4 H1  AUDUSD  magic 90003  1%
   Breakout H1     GOLD    magic 90004  1%  (locked purista)
   Breakout H1     GOLD    magic 90016  0.5% (lab BE @ 2R)
-  ORB M15         US30    magic 90005  1%  (trend H1 EMA21)
+  ORB M15         US30    magic 90005  1%  (anti-whip SL extreme)
   SMC Sniper M15  USDJPY  magic 90011  0.5%  (locked baseline)
   SMC Anti-Panic  USDJPY  magic 90012  0.5%  (lab intraday)
   Cycles Theory   GOLD    magic 90015  0.5%  (v2 vol-guard)
@@ -189,7 +189,7 @@ def _preflight(slots: list[SniperSlot]) -> None:
     print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
     print(
         "Didi: BE+trailing | Breakout GOLD: 90004 purista + 90016 BE@2R lab | "
-        "ORB US30: NY R15 + EMA21 H1 | "
+        "ORB US30: NY R15 + anti-whip (SL extreme/EMA50) | "
         "SMC USDJPY: locked 90011 + anti_panic 90012 @0.5% | Cycles GOLD: v2 vol-guard 90015 @0.5% | "
         "Momentum XM broad: top-10 trimestral 90017 @1% | "
         "HA Trend D1: Heiken Ashi 90018 (opcional)"

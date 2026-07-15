@@ -219,14 +219,20 @@ class ORBStrategy:
 
     def _box_skip_if_too_narrow(self, state: DayState, symbol: str) -> bool:
         min_box = float(getattr(config, "MIN_BOX_POINTS", 0) or 0)
-        if min_box <= 0:
-            return False
+        max_box = float(getattr(config, "MAX_BOX_POINTS", 0) or 0)
         size = state.box_high - state.box_low
-        if size < min_box:
+        if min_box > 0 and size < min_box:
             state.traded = True
             print(
                 f"[ORB] Caixote {state.session_date} {symbol} estreito "
                 f"({size:.1f}pts < min {min_box:.0f}) — dia pulado"
+            )
+            return True
+        if max_box > 0 and size > max_box:
+            state.traded = True
+            print(
+                f"[ORB] Caixote {state.session_date} {symbol} explosivo "
+                f"({size:.1f}pts > max {max_box:.0f}) — dia pulado"
             )
             return True
         return False
@@ -242,8 +248,10 @@ class ORBStrategy:
         return vol_now > vol_mean
 
     def _sl_tp(self, direction: str, entry: float, state: DayState) -> tuple[float, float]:
+        mode = str(getattr(config, "SL_MODE", "mid")).lower()
         box_size = state.box_high - state.box_low
-        if box_size < config.NARROW_BOX_POINTS:
+        use_extreme = mode == "extreme" or box_size < config.NARROW_BOX_POINTS
+        if use_extreme:
             sl = state.box_low if direction == "buy" else state.box_high
         else:
             sl = state.box_mid
@@ -282,12 +290,13 @@ class ORBStrategy:
             return None
 
         close = float(row["close"])
+        buf = float(getattr(config, "BREAKOUT_BUFFER_POINTS", 0) or 0)
         bar_time = int(row["time"])
         tick = self.terminal.symbol_info_tick(symbol)
         if tick is None:
             return None
 
-        if close > state.box_high:
+        if close > state.box_high + buf:
             if not self._macro_allows(symbol, "buy", bar_time):
                 return None
             entry = float(tick.ask)
@@ -305,7 +314,7 @@ class ORBStrategy:
                 comment="ORB long",
             )
 
-        if close < state.box_low:
+        if close < state.box_low - buf:
             if not self._macro_allows(symbol, "sell", bar_time):
                 return None
             entry = float(tick.bid)
