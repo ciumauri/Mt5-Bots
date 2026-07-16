@@ -41,6 +41,9 @@ class BreakoutEngine:
             apply_profile(self.profile)
 
         if getattr(config, "USE_EXIT_MANAGER", False):
+            # Precisa existir CTrade por símbolo — senão ExitManager pula o SL
+            for symbol in self.symbols:
+                self._trade(symbol)
             self.exit_manager.manage(self.trades)
 
         max_pos = self.pair.max_positions if self.pair else config.MAX_TOTAL_POSITIONS
