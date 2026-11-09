@@ -188,14 +188,27 @@ def try_open_trade(
     return None
 
 
-def _bar_hit_sl_first(direction: Direction, row: dict, sl: float, tp: float) -> str | None:
-    h, l = float(row["high"]), float(row["low"])
+def _bar_hit_sl_first(
+    direction: Direction,
+    row: dict,
+    sl: float,
+    tp: float,
+    *,
+    spread: float = 0.0,
+    tp_on_close: bool = False,
+) -> str | None:
+    """OHLC em bid (padrao MT5). Sell usa ask = bid + spread para TP/SL.
+
+    `tp_on_close=True` so confirma TP no close da barra (pavio nao conta) —
+    modelo pessimista tipico para aproximar fill live; SL continua no extreme.
+    """
+    h, l, c = float(row["high"]), float(row["low"]), float(row["close"])
     if direction == "buy":
         hit_sl = l <= sl
-        hit_tp = h >= tp
+        hit_tp = (c >= tp) if tp_on_close else (h >= tp)
     else:
-        hit_sl = h >= sl
-        hit_tp = l <= tp
+        hit_sl = h >= sl - spread
+        hit_tp = (c <= tp - spread) if tp_on_close else (l <= tp - spread)
 
     if hit_sl and hit_tp:
         return "SL"
@@ -210,12 +223,22 @@ def close_or_manage(
     ctx: DayContext,
     row: dict,
     session_date: date,
+    *,
+    spread: float = 0.0,
+    tp_on_close: bool = False,
 ) -> ClosedTrade | None:
     trade = ctx.open_trade
     if trade is None:
         return None
 
-    outcome = _bar_hit_sl_first(trade.direction, row, trade.sl, trade.tp)
+    outcome = _bar_hit_sl_first(
+        trade.direction,
+        row,
+        trade.sl,
+        trade.tp,
+        spread=spread,
+        tp_on_close=tp_on_close,
+    )
     if outcome is None:
         return None
 
@@ -323,22 +346,44 @@ class CyclesStrategy:
             self._pending_virada[symbol] = False
 
     def sync_trades_today(self, symbol: str, magic: int, session_date: date) -> int:
-        """Conta entradas reais no broker — fonte de verdade para o limite diario."""
-        from datetime import datetime, time, timedelta
+        """Conta entradas reais no broker — fonte de verdade para o limite diario.
+
+        Usa janela ampla em epoch (vespera 20:00 ate amanha 06:00 servidor) para
+        nao perder deals por deslocamento UTC vs hora do broker. Se o historico
+        falhar, preserva o contador em memoria — nunca zera o limite.
+        """
+        from datetime import datetime, time, timedelta, timezone
 
         ctx = self._context(symbol)
-        start = datetime.combine(session_date, time(config.CA_OPEN_HOUR, config.CA_OPEN_MINUTE))
-        end = start + timedelta(days=1)
+        # Janela folgada em torno do dia de sessao (hora civil do servidor).
+        start = datetime.combine(
+            session_date, time(0, 0), tzinfo=timezone.utc
+        ) - timedelta(hours=6)
+        end = datetime.combine(
+            session_date, time(23, 59, 59), tzinfo=timezone.utc
+        ) + timedelta(hours=6)
 
         deals = self.terminal.history_deals_get(start, end)
         if deals is None:
             return ctx.state.trades_today
 
-        ctx.state.trades_today = sum(
-            1
-            for d in deals
-            if d.magic == magic and d.symbol == symbol and d.entry == 0
-        )
+        counted = 0
+        for d in deals:
+            if d.magic != magic or d.symbol != symbol or d.entry != 0:
+                continue
+            deal_day = datetime.fromtimestamp(d.time, tz=timezone.utc).date()
+            # tick.time no XM ja vem em hora do servidor (ver server_now)
+            if deal_day == session_date:
+                counted += 1
+
+        # Nunca regredir o contador: execute() incrementa na hora do fill
+        ctx.state.trades_today = max(ctx.state.trades_today, counted)
+        return ctx.state.trades_today
+
+    def register_entry(self, symbol: str) -> int:
+        """Incrementa o limite diario no momento do fill (nao espera o sync)."""
+        ctx = self._context(symbol)
+        ctx.state.trades_today += 1
         return ctx.state.trades_today
 
     def arm_virada(self, symbol: str) -> None:

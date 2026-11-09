@@ -25,6 +25,7 @@ NARROW_BOX_POINTS = 80.0
 MIN_BOX_POINTS = 0.0  # 0=off; se caixote < N pts, pula o dia (grid / lab)
 MAX_BOX_POINTS = 0.0  # 0=off; se caixote > N pts, pula o dia (abertura explosiva)
 BREAKOUT_BUFFER_POINTS = 0.0  # close precisa ultrapassar o box por N pts
+CONFIRM_BARS = 1  # fechamentos seguidos fora do box antes de entrar (1=imediato)
 
 # SL: "mid" = meio do caixote (se largo); "extreme" = lado oposto do range
 SL_MODE = "mid"

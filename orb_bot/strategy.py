@@ -31,6 +31,8 @@ class DayState:
     stops_cancelled: bool = False
     eod_done: bool = False
     box_bars: list = field(default_factory=list)
+    pending_direction: str = ""
+    pending_closes: int = 0
 
 
 class ORBStrategy:
@@ -285,6 +287,19 @@ class ORBStrategy:
             return False
         return True
 
+    def _confirmed(self, state: DayState, direction: str) -> bool:
+        """Exige N fechamentos seguidos fora do caixote antes de entrar.
+
+        Com CONFIRM_BARS=1 o comportamento e o rompimento imediato de sempre.
+        Rompimento que nao se sustenta zera a contagem e o dia segue valido.
+        """
+        needed = int(getattr(config, "CONFIRM_BARS", 1) or 1)
+        if state.pending_direction != direction:
+            state.pending_direction = direction
+            state.pending_closes = 0
+        state.pending_closes += 1
+        return state.pending_closes >= needed
+
     def _market_signal(self, symbol: str, state: DayState, row, df) -> Signal | None:
         if not self._volume_ok_at(df, row):
             return None
@@ -296,8 +311,15 @@ class ORBStrategy:
         if tick is None:
             return None
 
+        if state.box_low - buf <= close <= state.box_high + buf:
+            state.pending_direction = ""
+            state.pending_closes = 0
+            return None
+
         if close > state.box_high + buf:
             if not self._macro_allows(symbol, "buy", bar_time):
+                return None
+            if not self._confirmed(state, "buy"):
                 return None
             entry = float(tick.ask)
             sl, tp = self._sl_tp("buy", entry, state)
@@ -316,6 +338,8 @@ class ORBStrategy:
 
         if close < state.box_low - buf:
             if not self._macro_allows(symbol, "sell", bar_time):
+                return None
+            if not self._confirmed(state, "sell"):
                 return None
             entry = float(tick.bid)
             sl, tp = self._sl_tp("sell", entry, state)

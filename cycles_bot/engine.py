@@ -120,9 +120,11 @@ class CyclesEngine:
             )
 
         if ok:
+            day_n = self.strategy.register_entry(signal.symbol)
             print(
                 f"[TRADE] magic={self.magic} {signal.direction.upper()} {signal.symbol} "
-                f"vol={volume} sl={signal.sl:.2f} tp={signal.tp:.2f} | {signal.comment}"
+                f"vol={volume} sl={signal.sl:.2f} tp={signal.tp:.2f} | {signal.comment} "
+                f"| day={day_n}/{config.MAX_TRADES_PER_DAY}"
             )
         else:
             print(f"[ERRO] magic={self.magic} {signal.symbol}: {self.terminal.last_error()}")

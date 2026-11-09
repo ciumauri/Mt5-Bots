@@ -89,7 +89,11 @@ def _pair_trades(deals) -> list[dict]:
         bot, default_sym = MAGIC_MAP.get(magic, ("unknown", d_in.symbol))
         direction = "BUY" if d_in.type == 0 else "SELL"
         exit_type = _classify_exit(magic, d_out, d_in)
-        profit = sum(d.profit for d in outs) + sum(d.profit for d in ins if d.entry != 0)
+        # custo de carrego entra no resultado: posicao de acao segurada por meses
+        # paga swap diario que nao aparece em deal.profit
+        gross = sum(d.profit for d in group)
+        swap = sum(d.swap for d in group)
+        commission = sum(d.commission for d in group)
 
         rows.append(
             {
@@ -103,7 +107,10 @@ def _pair_trades(deals) -> list[dict]:
                 "entry_price": d_in.price,
                 "exit_time": datetime.fromtimestamp(d_out.time, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
                 "exit_price": d_out.price,
-                "profit": round(d_out.profit + (d_in.profit if d_in.profit else 0), 2),
+                "profit": round(gross + swap + commission, 2),
+                "gross_profit": round(gross, 2),
+                "swap": round(swap, 2),
+                "commission": round(commission, 2),
                 "exit_type": exit_type,
                 "entry_comment": (d_in.comment or "").strip(),
                 "exit_comment": (d_out.comment or "").strip(),
@@ -132,7 +139,8 @@ def sync_journal(days: int = 30, *, print_only: bool = False) -> list[dict]:
     fields = [
         "position_id", "bot", "symbol", "magic", "direction", "volume",
         "entry_time", "entry_price", "exit_time", "exit_price",
-        "profit", "exit_type", "entry_comment", "exit_comment", "synced_at",
+        "profit", "gross_profit", "swap", "commission",
+        "exit_type", "entry_comment", "exit_comment", "synced_at",
     ]
     with JOURNAL_CSV.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -163,11 +171,17 @@ def _print_summary(rows: list[dict]) -> None:
     print("\n--- Por bot ---")
     for bot, trades in sorted(by_bot.items()):
         net = sum(t["profit"] for t in trades)
+        swap = sum(t["swap"] for t in trades)
         exits = {}
         for t in trades:
             exits[t["exit_type"]] = exits.get(t["exit_type"], 0) + 1
         exit_str = ", ".join(f"{k}={v}" for k, v in sorted(exits.items()))
-        print(f"  {bot}: {len(trades)} trades net={net:+.2f} [{exit_str}]")
+        swap_str = f" swap={swap:+.2f}" if abs(swap) >= 0.01 else ""
+        print(f"  {bot}: {len(trades)} trades net={net:+.2f}{swap_str} [{exit_str}]")
+
+    total = sum(t["profit"] for t in rows)
+    total_swap = sum(t["swap"] for t in rows)
+    print(f"\nNet frota: {total:+.2f} (swap incluso: {total_swap:+.2f})")
 
     print(f"\nFrota locked: {len(sniper_locked.SNIPERS)} snipers | probe magic={PROBE_MAGIC}")
 
