@@ -32,7 +32,8 @@ MAGIC_MAP: dict[int, tuple[str, str]] = {
     90003: ("didi", "AUDUSD"),
     90004: ("breakout", "GOLD"),
     90016: ("breakout_lab", "GOLD"),
-    90005: ("orb", "US30Cash"),
+    90005: ("orb", "US30Cash"),  # legado anti-whip / trend_h1
+    90019: ("orb", "US30Cash"),  # confirm2 live
     90008: ("cycles", "GOLD"),
     90009: ("cycles", "GOLD"),  # legado A700 (pre-v2)
     90015: ("cycles_v2", "GOLD"),
@@ -59,7 +60,7 @@ def _classify_exit(magic: int, out_deal, in_deal) -> str:
         return "SL"
     if out_deal.reason == 5 or "[tp" in comment:
         return "TP"
-    if magic == 90005:
+    if magic in (90005, 90019):
         ts = datetime.fromtimestamp(out_deal.time, tz=timezone.utc)
         if ts.hour == 23 and ts.minute < 10 and out_deal.reason == 3:
             return "EOD"
