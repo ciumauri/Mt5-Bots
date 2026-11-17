@@ -11,6 +11,7 @@ Este arquivo documenta **todas as estratégias de produção e laboratório** do
 | **`docs/BREAKOUT.md`** | Handoff técnico Breakout H1 GOLD |
 | **`docs/ORB.md`** | Handoff técnico ORB M15 US30Cash |
 | **`DOCUMENTATION.md`** | Handoff técnico SMC Sniper v1.0 |
+| **`docs/ADVISOR_TRANSFER.md`** | O que reutilizar do advisor do crypto-saas — e o que não copiar para esta frota |
 | **`README.md`** | Visão geral do portfólio + comandos rápidos |
 
 Todos os scripts de produção rodam via:
