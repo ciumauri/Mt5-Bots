@@ -12,7 +12,16 @@ def _next_business_day(ts: pd.Timestamp) -> str:
     return nxt.strftime("%Y-%m-%d")
 
 
+def _naive(ts: pd.Timestamp) -> pd.Timestamp:
+    """pd.Timestamp.utcnow() vem com fuso; o fim de trimestre é ingênuo."""
+    ts = pd.Timestamp(ts)
+    if ts.tzinfo is not None:
+        ts = ts.tz_convert("UTC").tz_localize(None)
+    return ts
+
+
 def _quarter_end_after(ts: pd.Timestamp) -> pd.Timestamp:
+    ts = _naive(ts)
     for year in range(ts.year, ts.year + 2):
         for month in (3, 6, 9, 12):
             candidate = pd.Timestamp(year=year, month=month, day=1) + pd.offsets.MonthEnd(0)
@@ -23,6 +32,7 @@ def _quarter_end_after(ts: pd.Timestamp) -> pd.Timestamp:
 
 def suggested_rebalance(signal_date: pd.Timestamp, holding_months: int = 3) -> tuple[str, str]:
     """Data sugerida e nota (mensal ou trimestral)."""
+    signal_date = _naive(signal_date)
     if holding_months <= 1:
         return _next_business_day(signal_date), "mensal - 1o dia util apos fechamento do mes"
 
