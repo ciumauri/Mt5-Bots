@@ -421,7 +421,9 @@ class MomentumEngine:
     def _tradeable_targets(self, targets: list[str]) -> list[str]:
         return [s for s in targets if is_symbol_tradeable(self.terminal, s)]
 
-    def _set_symbol_volume(self, symbol: str, target_vol: float, *, buy_comment: str) -> bool:
+    def _set_symbol_volume(
+        self, symbol: str, target_vol: float, *, buy_comment: str, bar_ts: int
+    ) -> bool:
         info = self.terminal.symbol_info(symbol)
         vol_min = max(info.volume_min, getattr(config, "MIN_LOT", 0.01)) if info else 0.01
         vol_step = info.volume_step if info else 0.01
@@ -442,6 +444,25 @@ class MomentumEngine:
             return False
 
         sl = self._calc_entry_sl(symbol, price)
+        atr_on, _, _ = self._atr_stop_params()
+        if atr_on and (sl is None or sl <= 0):
+            print(
+                f"[momentum] skip {symbol} — stop ATR indisponivel; "
+                "nao abre sem SL na corretora"
+            )
+            return False
+
+        from portfolio.advisor import accept_entry
+
+        decision = accept_entry(
+            self.magic,
+            symbol=symbol,
+            bar_ts=bar_ts,
+        )
+        if not decision.allow:
+            print(f"[momentum] veto {symbol}: {decision.reason}")
+            return False
+
         ok, reason = send_market_buy(
             self.terminal,
             magic=self.magic,
@@ -457,25 +478,6 @@ class MomentumEngine:
             print(
                 f"[momentum] BUY {symbol} vol={target_vol:.2f} @ {price:.5f}{sl_txt} "
                 f"(antes {current_vol:.2f}) magic={self.magic}"
-            )
-            return True
-
-        if sl is not None:
-            print(f"[momentum] ERRO BUY {symbol} com SL: {reason} — tentando sem SL")
-            ok, reason = send_market_buy(
-                self.terminal,
-                magic=self.magic,
-                symbol=symbol,
-                volume=target_vol,
-                price=price,
-                comment=buy_comment,
-                slippage=self.pair.slippage,
-            )
-
-        if ok:
-            print(
-                f"[momentum] BUY {symbol} vol={target_vol:.2f} @ {price:.5f} "
-                f"(sem SL broker) magic={self.magic}"
             )
             return True
 
@@ -550,7 +552,12 @@ class MomentumEngine:
                         f"(budget={margin_per_symbol:.2f})"
                     )
                     continue
-                if self._set_symbol_volume(symbol, target_vol, buy_comment=buy_comment):
+                if self._set_symbol_volume(
+                    symbol,
+                    target_vol,
+                    buy_comment=buy_comment,
+                    bar_ts=int(today.toordinal()),
+                ):
                     opened += 1
             except Exception as exc:
                 print(f"[momentum] ERRO rebalance {symbol}: {exc}")

@@ -22,6 +22,8 @@ Este arquivo diz o que reutilizar **aqui** e o que não copiar. Nenhum bot live 
 | 90005 | ORB US30 | direcional | Caixote NY + EMA21 H1. Falha de volume pula o dia |
 | 90011, 90012 | SMC USDJPY | direcional | Sweep → FVG; 90012 ainda bloqueia ATR D1 alto |
 | 90015 | Cycles v2 GOLD | direcional | A700 + vol-guard |
+| 90017 | Momentum XM | direcional | Rank trimestral; stop ATR na ordem. Sem TP fixo: a saída é o rebalance |
+| 90019 | ORB US30 confirm2 | direcional | Caixote NY + confirmação. 90005 ficou legado |
 
 Não há malha de 3 níveis na frota live. O grid cripto (TP 0,6%, stop 2,5% na média, passo 0,8%, circuit breaker `ret_12 ≤ -3%`) **não** é um perfil para colar em Didi ou Breakout.
 
@@ -32,13 +34,28 @@ Não há malha de 3 níveis na frota live. O grid cripto (TP 0,6%, stop 2,5% na 
 - Não operar stop só na memória do Python. Reinício do Wine não pode ser a única proteção.
 - Não tratar o slot gerador de trade por LLM do crypto-saas como modelo. Ele ficou fora da frota de lá.
 
+## Implementado
+
+Sem chat e sem segunda régua de RR. A estratégia continua sendo quem abre.
+
+| Peça | Onde | O que faz |
+|------|------|-----------|
+| Perfil | `portfolio/advisor.py` | Todo magic da frota é `directional`. `range` só entra se o magic for registrado em `RANGE_MAGICS` (hoje vazio). Mercado lateral e RR curto não vetam Didi, Breakout, ORB, SMC, Cycles nem Momentum |
+| Veto único | `journal_veto_once` | Uma linha em `Reports/advisor_decisions.csv` por `(magic, símbolo, barra)`. Allow não grava |
+| Auditoria do fill | `portfolio/fill_audit.py` + `portfolio/forward_journal.py` | A ordem guarda SL/TP do sinal. O journal recalcula a mesma distância no preço executado (`fill_sl`, `fill_tp`) e marca `hit_signal_tp` e `hit_fill_tp` separados. `r_fill` usa o stop reancorado |
+| Stop na XM | `momentum_bot/engine.py` | Com `USE_ATR_STOP`, a compra não sai se o SL não puder ir na ordem. Não há segunda tentativa sem stop. O emergency stop em memória continua só como rede extra, em cima de posição que já tem stop na corretora |
+
+O momentum (90017) chama `accept_entry` antes da compra. No perfil direcional isso deixa passar. O ORB live é o 90019; o 90005 ficou legado. Os dois são direcionais.
+
+Não há malha `range` nesta frota. Não criar uma para “usar o perfil”.
+
 ## Se um filtro novo for escrito
 
 Checklist mínimo, espelhando `crypto-saas/docs/ADVISOR.md`:
 
-- declarar `directional` ou `range` no contexto, antes do score
-- payload da posição real (preço médio, stop e alvo da cesta), não só o candle do sinal
-- uma linha de journal por veto por barra
-- colunas separadas: SL/TP do sinal e SL/TP do fill
-- erro de API em filtro: decidir fail-open ou fail-closed de propósito; no cripto o filtro é fail-open e o gerador é fail-closed
+- declarar `directional` ou `range` no contexto, antes do score — usar `profile_for` / `review`, não um `if rr < 1` solto
+- payload da posição real (preço médio, stop e alvo da cesta), não só o candle do sinal — colunas `fill_*` do journal
+- uma linha de journal por veto por barra — `journal_veto_once`
+- colunas separadas: SL/TP do sinal e SL/TP do fill — já estão no `forward_journal.csv`
+- erro de API em filtro: decidir fail-open ou fail-closed de propósito; no cripto o filtro é fail-open e o gerador é fail-closed. Aqui não há API: a estratégia manda
 - não prometer lucro. Amostra fechada depois do custo continua sendo o go/no-go

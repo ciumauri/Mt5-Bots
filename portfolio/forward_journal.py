@@ -23,6 +23,8 @@ import MetaTrader5 as mt5
 
 from mt5_connect import connect_mt5
 from portfolio import sniper_locked
+from portfolio.advisor import profile_for
+from portfolio.fill_audit import audit_fill
 
 JOURNAL_CSV = ROOT / "Reports" / "forward_journal.csv"
 PROBE_MAGIC = 90999
@@ -69,7 +71,32 @@ def _classify_exit(magic: int, out_deal, in_deal) -> str:
     return "OTHER"
 
 
-def _pair_trades(deals) -> list[dict]:
+def _entry_order(orders, position_id: int, entry_deal):
+    """Ordem de entrada: ticket do deal, senao a primeira da posicao com SL/TP."""
+    if not orders:
+        return None
+    wanted = int(getattr(entry_deal, "order", 0) or 0)
+    candidates = []
+    for order in orders:
+        ticket = int(getattr(order, "ticket", 0) or 0)
+        if wanted and ticket == wanted:
+            return order
+        if int(getattr(order, "position_id", 0) or 0) == int(position_id):
+            candidates.append(order)
+    if not candidates:
+        return None
+
+    def _when(order) -> int:
+        return int(getattr(order, "time_setup", 0) or getattr(order, "time_done", 0) or 0)
+
+    candidates.sort(key=_when)
+    for order in candidates:
+        if float(getattr(order, "sl", 0) or 0) > 0 or float(getattr(order, "tp", 0) or 0) > 0:
+            return order
+    return candidates[0]
+
+
+def _pair_trades(deals, orders=()) -> list[dict]:
     by_pos: dict[int, list] = {}
     for d in deals:
         if d.type not in (0, 1):
@@ -96,12 +123,26 @@ def _pair_trades(deals) -> list[dict]:
         swap = sum(d.swap for d in group)
         commission = sum(d.commission for d in group)
 
+        order = _entry_order(orders, pos_id, d_in)
+        signal_entry = getattr(order, "price_open", None) if order is not None else None
+        signal_sl = getattr(order, "sl", None) if order is not None else None
+        signal_tp = getattr(order, "tp", None) if order is not None else None
+        audited = audit_fill(
+            direction=direction,
+            fill_entry=float(d_in.price),
+            exit_price=float(d_out.price),
+            signal_entry=signal_entry,
+            signal_sl=signal_sl,
+            signal_tp=signal_tp,
+        )
+
         rows.append(
             {
                 "position_id": pos_id,
                 "bot": bot,
                 "symbol": d_in.symbol,
                 "magic": magic,
+                "profile": profile_for(magic),
                 "direction": direction,
                 "volume": d_in.volume,
                 "entry_time": datetime.fromtimestamp(d_in.time, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
@@ -116,6 +157,7 @@ def _pair_trades(deals) -> list[dict]:
                 "entry_comment": (d_in.comment or "").strip(),
                 "exit_comment": (d_out.comment or "").strip(),
                 "synced_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                **audited,
             }
         )
     return rows
@@ -130,7 +172,8 @@ def sync_journal(days: int = 30, *, print_only: bool = False) -> list[dict]:
         mt5.shutdown()
         raise RuntimeError(f"history_deals_get falhou: {mt5.last_error()}")
 
-    rows = _pair_trades(deals)
+    orders = mt5.history_orders_get(start, now) or ()
+    rows = _pair_trades(deals, orders)
     mt5.shutdown()
 
     if print_only:
@@ -142,6 +185,10 @@ def sync_journal(days: int = 30, *, print_only: bool = False) -> list[dict]:
         "entry_time", "entry_price", "exit_time", "exit_price",
         "profit", "gross_profit", "swap", "commission",
         "exit_type", "entry_comment", "exit_comment", "synced_at",
+        "profile",
+        "signal_entry", "signal_sl", "signal_tp",
+        "fill_sl", "fill_tp", "slippage",
+        "hit_signal_tp", "hit_fill_tp", "r_fill",
     ]
     with JOURNAL_CSV.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -183,6 +230,15 @@ def _print_summary(rows: list[dict]) -> None:
     total = sum(t["profit"] for t in rows)
     total_swap = sum(t["swap"] for t in rows)
     print(f"\nNet frota: {total:+.2f} (swap incluso: {total_swap:+.2f})")
+
+    fill_hits = sum(1 for t in rows if t.get("hit_fill_tp") == "sim")
+    signal_hits = sum(1 for t in rows if t.get("hit_signal_tp") == "sim")
+    compared = sum(1 for t in rows if t.get("hit_fill_tp") in ("sim", "nao"))
+    if compared:
+        print(
+            f"Alvo no preco executado: {fill_hits}/{compared} | "
+            f"TP estatico do sinal: {signal_hits}/{compared}"
+        )
 
     print(f"\nFrota locked: {len(sniper_locked.SNIPERS)} snipers | probe magic={PROBE_MAGIC}")
 
