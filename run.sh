@@ -42,4 +42,4 @@ export WINEDEBUG=-all
 
 SCRIPT="${1:-super_bot/live.py}"
 shift 2>/dev/null || true
-wine64 "C:\\Python310\\python.exe" "$(winepath -w "$(pwd)/${SCRIPT}")" "$@"
+wine64 "C:\\Python310\\python.exe" -u "$(winepath -w "$(pwd)/${SCRIPT}")" "$@"
