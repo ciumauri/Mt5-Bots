@@ -60,6 +60,22 @@ class HATrendEngine:
         if pos_exists(self.terminal, signal.symbol, self.magic, pos_type):
             return
 
+        from portfolio.ai_gate import authorize_entry
+
+        if not authorize_entry(
+            self.terminal,
+            kind="ha_trend",
+            magic=self.magic,
+            symbol=signal.symbol,
+            side=signal.direction,
+            entry=signal.entry,
+            sl=signal.sl,
+            tp=signal.tp,
+            timeframe=config.TIMEFRAME,
+            timeframe_label="D1",
+        ):
+            return
+
         volume = calc_volume_from_percent_sl(
             self.terminal, signal.symbol, signal.entry, self.risk_percent
         )

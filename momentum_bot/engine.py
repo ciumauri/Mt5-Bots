@@ -463,6 +463,23 @@ class MomentumEngine:
             print(f"[momentum] veto {symbol}: {decision.reason}")
             return False
 
+        from portfolio.ai_gate import authorize_entry
+
+        if not authorize_entry(
+            self.terminal,
+            kind="momentum",
+            magic=self.magic,
+            symbol=symbol,
+            side="buy",
+            entry=price,
+            sl=sl or 0,
+            tp=0,
+            timeframe=getattr(self.terminal, "TIMEFRAME_D1", 16408),
+            timeframe_label="D1",
+            exit_plan="rebalance",
+        ):
+            return False
+
         ok, reason = send_market_buy(
             self.terminal,
             magic=self.magic,

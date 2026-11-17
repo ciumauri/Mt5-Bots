@@ -381,6 +381,22 @@ class SMCEngine:
             )
 
     def _place_pending(self, symbol: str, ctx: TradeContext, dt: datetime) -> None:
+        from portfolio.ai_gate import authorize_entry
+
+        if not authorize_entry(
+            self.terminal,
+            kind="smc",
+            magic=self.magic,
+            symbol=symbol,
+            side=ctx.direction,
+            entry=ctx.entry,
+            sl=ctx.sl,
+            tp=ctx.tp,
+            timeframe=config.TIMEFRAME,
+            timeframe_label="M15",
+        ):
+            return
+
         _, atr_atual, atr_mediano = self._d1_context(symbol, dt.date())
         if self._is_live():
             sl_dist = abs(ctx.entry - ctx.sl)

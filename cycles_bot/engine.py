@@ -85,6 +85,22 @@ class CyclesEngine:
         if pos_exists(self.terminal, signal.symbol, self.magic, pos_type):
             return
 
+        from portfolio.ai_gate import authorize_entry
+
+        if not authorize_entry(
+            self.terminal,
+            kind="cycles",
+            magic=self.magic,
+            symbol=signal.symbol,
+            side=signal.direction,
+            entry=signal.entry,
+            sl=signal.sl,
+            tp=signal.tp,
+            timeframe=config.TIMEFRAME,
+            timeframe_label="M15",
+        ):
+            return
+
         sl_dist = abs(signal.entry - signal.sl)
         info = self.terminal.symbol_info(signal.symbol)
         min_sl_pts = float(getattr(config, "MIN_SL_POINTS", 0) or 0)

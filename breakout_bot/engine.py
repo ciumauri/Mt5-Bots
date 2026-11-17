@@ -70,6 +70,22 @@ class BreakoutEngine:
         if pos_exists(self.terminal, signal.symbol, self.magic, pos_type):
             return
 
+        from portfolio.ai_gate import authorize_entry
+
+        if not authorize_entry(
+            self.terminal,
+            kind="breakout",
+            magic=self.magic,
+            symbol=signal.symbol,
+            side=signal.direction,
+            entry=signal.entry,
+            sl=signal.sl,
+            tp=signal.tp,
+            timeframe=config.TIMEFRAME,
+            timeframe_label="H1",
+        ):
+            return
+
         sl_dist = abs(signal.entry - signal.sl)
         volume = calc_volume(self.terminal, signal.symbol, sl_dist, self.risk_percent)
         tick = self.terminal.symbol_info_tick(signal.symbol)

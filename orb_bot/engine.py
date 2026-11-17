@@ -118,15 +118,42 @@ class ORBEngine:
         buy_vol = calc_volume(self.terminal, symbol, buy_risk, self.risk_percent)
         sell_vol = calc_volume(self.terminal, symbol, sell_risk, self.risk_percent)
 
-        if not pos_exists(self.terminal, symbol, self.magic, self.terminal.POSITION_TYPE_BUY):
-            trade.buy_stop(buy_vol, buy_p, symbol, sl=buy_sl, tp=buy_tp, comment="ORB buy stop")
-        if not pos_exists(self.terminal, symbol, self.magic, self.terminal.POSITION_TYPE_SELL):
-            trade.sell_stop(sell_vol, sell_p, symbol, sl=sell_sl, tp=sell_tp, comment="ORB sell stop")
+        from portfolio.ai_gate import authorize_entry
 
-        print(
-            f"[STOPS] magic={self.magic} {symbol} "
-            f"buy@{buy_p:.2f} sell@{sell_p:.2f} box={buy_p:.2f}/{sell_p:.2f}"
-        )
+        placed: list[str] = []
+        if not pos_exists(self.terminal, symbol, self.magic, self.terminal.POSITION_TYPE_BUY):
+            if authorize_entry(
+                self.terminal,
+                kind="orb",
+                magic=self.magic,
+                symbol=symbol,
+                side="buy",
+                entry=buy_p,
+                sl=buy_sl,
+                tp=buy_tp,
+                timeframe=config.TIMEFRAME,
+                timeframe_label="M15",
+            ):
+                trade.buy_stop(buy_vol, buy_p, symbol, sl=buy_sl, tp=buy_tp, comment="ORB buy stop")
+                placed.append(f"buy@{buy_p:.2f}")
+        if not pos_exists(self.terminal, symbol, self.magic, self.terminal.POSITION_TYPE_SELL):
+            if authorize_entry(
+                self.terminal,
+                kind="orb",
+                magic=self.magic,
+                symbol=symbol,
+                side="sell",
+                entry=sell_p,
+                sl=sell_sl,
+                tp=sell_tp,
+                timeframe=config.TIMEFRAME,
+                timeframe_label="M15",
+            ):
+                trade.sell_stop(sell_vol, sell_p, symbol, sl=sell_sl, tp=sell_tp, comment="ORB sell stop")
+                placed.append(f"sell@{sell_p:.2f}")
+
+        if placed:
+            print(f"[STOPS] magic={self.magic} {symbol} {' '.join(placed)}")
 
     def _execute_market(self, signal: Signal) -> None:
         pos_type = (
@@ -135,6 +162,22 @@ class ORBEngine:
             else self.terminal.POSITION_TYPE_SELL
         )
         if pos_exists(self.terminal, signal.symbol, self.magic, pos_type):
+            return
+
+        from portfolio.ai_gate import authorize_entry
+
+        if not authorize_entry(
+            self.terminal,
+            kind="orb",
+            magic=self.magic,
+            symbol=signal.symbol,
+            side=signal.direction,
+            entry=signal.entry,
+            sl=signal.sl,
+            tp=signal.tp,
+            timeframe=config.TIMEFRAME,
+            timeframe_label="M15",
+        ):
             return
 
         sl_dist = abs(signal.entry - signal.sl)

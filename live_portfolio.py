@@ -187,6 +187,9 @@ def _preflight(slots: list[SniperSlot]) -> None:
         )
 
     print(f"\nRisco agregado (stops simultaneos): ~{total_risk:.1f}% do saldo")
+    from portfolio.ai_gate import describe
+
+    print(describe())
     print(
         "Didi: BE+trailing | Breakout GOLD: 90004 purista + 90016 BE@2R lab | "
         "ORB US30: NY R15 + anti-whip (SL extreme/EMA50) | "
